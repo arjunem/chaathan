@@ -16,6 +16,9 @@ public enum ScreenSide { Left, Right }
 /// <summary>How big the character is drawn.</summary>
 public enum CharacterSize { Small, Medium, Large }
 
+/// <summary>The colours of the speech bubbles.</summary>
+public enum AppTheme { Light, Dark }
+
 /// <summary>A repeating reminder, e.g. "drink water every 45 minutes, 9 to 6, weekdays".</summary>
 public sealed class ReminderDefinition
 {
@@ -90,6 +93,14 @@ public sealed class AppSettings
     public bool Sound { get; set; } = true;
     public bool StartWithWindows { get; set; }
     public bool HasGreeted { get; set; }
+    public AppTheme Theme { get; set; } = AppTheme.Light;
+    /// <summary>The vitals widget: showing, shrunk, what its top list ranks by, and where it
+    /// was dragged to (its bottom-right corner; null until it has been moved).</summary>
+    public bool ShowVitals { get; set; }
+    public bool VitalsCompact { get; set; }
+    public VitalsMetric VitalsMetric { get; set; } = VitalsMetric.Memory;
+    public double? VitalsRight { get; set; }
+    public double? VitalsBottom { get; set; }
     public List<ReminderDefinition> Reminders { get; set; } = [ReminderDefinition.Water()];
 
     /// <summary>Makes sure the built-in water reminder exists (old or hand-edited files).</summary>

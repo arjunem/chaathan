@@ -20,11 +20,11 @@
         <!-- Speech bubble. Transparent pixels around it let clicks through to the desktop. -->
         <Grid x:Name="Bubble" Grid.Row="0" Margin="12,0,12,0" VerticalAlignment="Bottom"
               Opacity="0" IsHitTestVisible="False">
-            <Border Background="#FFFDF7" BorderBrush="#3A2A1A" BorderThickness="2"
+            <Border Background="{DynamicResource BubbleFill}" BorderBrush="{DynamicResource BubbleOutline}" BorderThickness="2"
                     CornerRadius="14" Padding="12,8" Margin="0,0,0,10">
                 <StackPanel>
                     <TextBlock x:Name="MessageText" TextWrapping="Wrap" FontFamily="Segoe UI"
-                               FontSize="14" Foreground="#2B1D12" />
+                               FontSize="14" Foreground="{DynamicResource Ink}" />
                     <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Right"
                                 Margin="0,8,0,0">
                         <Button x:Name="NextTimeButton" Style="{StaticResource BubbleButton}"
@@ -36,8 +36,8 @@
             </Border>
             <!-- Bubble tail: filled triangle, then its two sides, so no line crosses the gap. -->
             <Canvas Width="18" Height="12" HorizontalAlignment="Center" VerticalAlignment="Bottom">
-                <Polygon Points="0,-1 18,-1 7,12" Fill="#FFFDF7" />
-                <Polyline Points="0,0 7,12 18,0" Stroke="#3A2A1A" StrokeThickness="2" />
+                <Polygon Points="0,-1 18,-1 7,12" Fill="{DynamicResource BubbleFill}" />
+                <Polyline Points="0,0 7,12 18,0" Stroke="{DynamicResource BubbleOutline}" StrokeThickness="2" />
             </Canvas>
         </Grid>
 

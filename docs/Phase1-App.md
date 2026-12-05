@@ -45,8 +45,10 @@ code-signed, so Windows SmartScreen may warn: **More info**, then **Run anyway**
 - **Call Chaathan now** shows a preview. It doesn't change the schedule.
 - **Water reminder** turns it on or off. **Remind me every** sets 30, 45, 60 or 90 minutes.
 - **Pause for 1 hour** / **Resume reminders**.
+- **Vitals widget** shows or hides the vitals widget (see below).
 - **Comes from** picks the left or right edge. **Stops at** sets how far in he comes: 10, 15 or 20%.
 - **Size** draws the character Small, Medium or Large, from the next appearance.
+- **Theme** draws the speech bubble and the vitals widget Light or Dark.
 - **Sound** turns the sound effects and recordings on or off.
 - **Character** switches character. **Open my characters folder** is where you drop your own.
 - **Start with Windows** uses the per-user Run key, so no admin is needed.
@@ -75,6 +77,23 @@ code-signed, so Windows SmartScreen may warn: **More info**, then **Run anyway**
 - If the PC was asleep through several slots, he comes once, not once per slot. He won't
   come for a missed slot after hours.
 - After a pause ends, an overdue reminder comes once.
+
+## Vitals widget
+
+A small always-on-top speech bubble from the character's head, bottom right until you drag it
+elsewhere. It shows:
+
+- CPU and RAM in use, with their peaks.
+- How many processes and threads are running, with their peaks.
+- The top three apps by RAM, CPU or threads (the **by ...** button switches). Processes with the
+  same name are added together; `chrome ×23` is 23 of them. RAM is the private working set, as in
+  Task Manager.
+- Chaathan's own RAM and threads.
+
+His face is happy while all is calm, surprised from 60% CPU or 75% RAM, and sad from 85% CPU or
+90% RAM. **–** (or a click on him) shrinks it to one line of CPU and RAM; **×** hides it.
+Right-click it to reset the peaks. Peaks start again each time the widget is opened. It reads
+the system every 2 seconds, and only while it is showing.
 
 ## Characters
 

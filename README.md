@@ -18,8 +18,10 @@ whether you have had some water.
 - A jointed character who walks, turns, hops and sulks.
 - Sound effects, with a switch to turn them off.
 - Small, medium and large sizes, from the left or right edge of the screen.
+- Light and dark themes.
 - Add your own characters, each with its own words and recorded voice.
 - Pause for an hour, or start with Windows.
+- A small vitals widget: CPU, RAM, process and thread counts with their peaks, and the top apps.
 - Lives in the tray and never steals keyboard focus from your work.
 
 ## Install

@@ -1,0 +1,11 @@
+<!-- Cream paper and brown ink. Every theme defines the same keys. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="BubbleFill" Color="#FFFDF7" />
+    <SolidColorBrush x:Key="BubbleOutline" Color="#3A2A1A" />
+    <SolidColorBrush x:Key="Ink" Color="#2B1D12" />
+    <SolidColorBrush x:Key="FaintInk" Color="#8A735E" />
+    <SolidColorBrush x:Key="Divider" Color="#E6D5BD" />
+    <SolidColorBrush x:Key="ButtonFill" Color="#F3E6D3" />
+    <SolidColorBrush x:Key="ButtonHover" Color="#FFD9A8" />
+</ResourceDictionary>

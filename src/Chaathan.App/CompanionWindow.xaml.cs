@@ -637,7 +637,7 @@ public partial class CompanionWindow : Window
 
     // ---- Win32 ---------------------------------------------------------------------------
 
-    private static class Native
+    internal static class Native
     {
         private const int GwlExStyle = -20;
         private const long WsExToolWindow = 0x00000080;  // not in Alt+Tab

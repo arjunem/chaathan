@@ -1,0 +1,11 @@
+<!-- Dark roast with a warm gold outline. Every theme defines the same keys. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="BubbleFill" Color="#26201D" />
+    <SolidColorBrush x:Key="BubbleOutline" Color="#C99560" />
+    <SolidColorBrush x:Key="Ink" Color="#F5EADB" />
+    <SolidColorBrush x:Key="FaintInk" Color="#B29C86" />
+    <SolidColorBrush x:Key="Divider" Color="#4A3C32" />
+    <SolidColorBrush x:Key="ButtonFill" Color="#423530" />
+    <SolidColorBrush x:Key="ButtonHover" Color="#6B4D33" />
+</ResourceDictionary>

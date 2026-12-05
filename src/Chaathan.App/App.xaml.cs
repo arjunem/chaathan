@@ -27,6 +27,7 @@ public partial class App : Application
     private ReminderEngine _engine = null!;
     private CompanionWindow _companion = null!;
     private TaskbarIcon? _tray;
+    private VitalsWindow? _vitals;
     private DispatcherTimer? _tick;
     private bool _draining;
 
@@ -40,6 +41,8 @@ public partial class App : Application
     private MenuItem _characterItem = null!;
     private MenuItem _sizeItem = null!;
     private MenuItem _soundItem = null!;
+    private MenuItem _themeItem = null!;
+    private MenuItem _vitalsItem = null!;
     private MenuItem _startupItem = null!;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -60,6 +63,7 @@ public partial class App : Application
         _settings.EnsureWater();
         _settings.StartWithWindows = StartupRegistration.IsEnabled();
         _engine = new ReminderEngine(_settings.Reminders);
+        ApplyTheme(Resources, _settings.Theme);
 
         // A saved character that no longer exists (removed in an update) moves to the default.
         if (CharacterLibrary.Find(_settings.Character) is null)
@@ -84,6 +88,8 @@ public partial class App : Application
         _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         _tick.Tick += (_, _) => CheckReminders();
         _tick.Start();
+
+        if (_settings.ShowVitals) ShowVitals(true);
 
         if (!_settings.HasGreeted)
         {
@@ -155,6 +161,57 @@ public partial class App : Application
         }
     }
 
+    // ---- theme -------------------------------------------------------------------------
+
+    /// <summary>Recolours the speech bubbles, including any already showing.</summary>
+    public static void ApplyTheme(ResourceDictionary resources, AppTheme theme) =>
+        resources.MergedDictionaries[0] = new ResourceDictionary
+        {
+            Source = new Uri($"pack://application:,,,/Chaathan;component/Themes/{theme}.xaml"),
+        };
+
+    // ---- vitals widget -----------------------------------------------------------------
+
+    private void ShowVitals(bool show)
+    {
+        if (show)
+        {
+            if (_vitals is null)
+            {
+                _vitals = new VitalsWindow(_settings, Save);
+                _vitals.Dismissed += () =>
+                {
+                    _settings.ShowVitals = false;
+                    ShowVitals(false);
+                    Save();
+                };
+                DressVitals();
+            }
+            _vitals.Show();
+        }
+        else
+        {
+            _vitals?.Close(); // a fresh one starts with fresh peaks
+            _vitals = null;
+        }
+    }
+
+    /// <summary>Gives the widget its own copy of the current character's head.</summary>
+    private void DressVitals()
+    {
+        if (_vitals is null) return;
+        var info = CharacterLibrary.Find(_settings.Character) ?? CharacterLibrary.Find(CharacterLibrary.FallbackName);
+        if (info is null) return;
+        try
+        {
+            _vitals.SetCharacter(CharacterLibrary.Load(info));
+        }
+        catch (Exception ex)
+        {
+            Log($"Could not show '{info.Name}' on the vitals widget: {ex.Message}");
+        }
+    }
+
     // ---- characters --------------------------------------------------------------------
 
     private void LoadCharacter(string name)
@@ -209,6 +266,15 @@ public partial class App : Application
         menu.Items.Add(new Separator());
 
         menu.Items.Add(Item("Call Chaathan now", ShowWaterPreview));
+
+        _vitalsItem = new MenuItem { Header = "Vitals widget", IsCheckable = true };
+        _vitalsItem.Click += (_, _) =>
+        {
+            _settings.ShowVitals = _vitalsItem.IsChecked;
+            ShowVitals(_settings.ShowVitals);
+            Save();
+        };
+        menu.Items.Add(_vitalsItem);
 
         _waterItem = new MenuItem { Header = "Water reminder", IsCheckable = true };
         _waterItem.Click += (_, _) =>
@@ -286,6 +352,20 @@ public partial class App : Application
         }
         menu.Items.Add(_sizeItem);
 
+        _themeItem = new MenuItem { Header = "Theme" };
+        foreach (var theme in Enum.GetValues<AppTheme>())
+        {
+            var choice = new MenuItem { Header = theme.ToString(), Tag = theme, IsCheckable = true };
+            choice.Click += (_, _) =>
+            {
+                _settings.Theme = theme;
+                ApplyTheme(Resources, theme);
+                Save();
+            };
+            _themeItem.Items.Add(choice);
+        }
+        menu.Items.Add(_themeItem);
+
         _soundItem = new MenuItem { Header = "Sound", IsCheckable = true };
         _soundItem.Click += (_, _) =>
         {
@@ -333,10 +413,14 @@ public partial class App : Application
         _pauseItem.Header = _engine.IsPaused ? "Resume reminders" : "Pause for 1 hour";
         _startupItem.IsChecked = StartupRegistration.IsEnabled();
         _soundItem.IsChecked = _settings.Sound;
+        _vitalsItem.IsChecked = _settings.ShowVitals;
         foreach (MenuItem choice in _sideItem.Items)
             choice.IsChecked = (ScreenSide)choice.Tag == _settings.ComeFrom;
         foreach (MenuItem choice in _stopItem.Items)
             choice.IsChecked = (int)choice.Tag == _settings.StopPercent;
+
+        foreach (MenuItem choice in _themeItem.Items)
+            choice.IsChecked = (AppTheme)choice.Tag == _settings.Theme;
 
         foreach (MenuItem choice in _sizeItem.Items)
             choice.IsChecked = (CharacterSize)choice.Tag == _settings.Size;
@@ -355,6 +439,7 @@ public partial class App : Application
                 if (_companion.IsPresenting) return; // switch once he has walked off
                 _settings.Character = c.Name;
                 LoadCharacter(c.Name);
+                DressVitals();
                 Save();
             };
             _characterItem.Items.Add(item);
