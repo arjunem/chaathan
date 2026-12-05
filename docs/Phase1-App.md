@@ -57,14 +57,15 @@ code-signed, so Windows SmartScreen may warn: **More info**, then **Run anyway**
 1. The window (330 high, transparent, always on top, never steals focus, hidden from Alt+Tab)
    sits on top of the taskbar of the screen the mouse pointer is on. It reaches from the chosen
    edge to where he stops and never past the screen, so nothing shows on a neighbouring monitor.
-2. He arrives according to the pose: walk or run in from the chosen edge (`ComeFrom`) and stop
+2. He arrives according to the pose: walk (easing to a stop) or run in from the chosen edge (`ComeFrom`) and stop
    `StopPercent` (10-20) of the screen width from it, peek round that edge, or fade in for
    meditate and rest. On narrow screens he stops a little further in so the bubble fits.
 3. A speech bubble shows the message, and his mouth flaps for about 2.4 seconds. Then he
    shows the mood face and blinks every few seconds.
-4. **Yes, I will** (or a click on him) makes him laugh. **Remind me next time** makes him look
-   thoughtful. Either way he comes again at the next regular slot. If nobody answers in
-   60 seconds (`StaySeconds`), he looks sleepy. Then he goes back the way he came.
+4. **Yes, I will** (or a click on him) makes him laugh, hop twice and dash off in a "Shazam!"
+   flash. **Remind me next time** makes him sad: his head droops and he walks away slowly. He
+   does the same if nobody answers in 60 seconds (`StaySeconds`). An unanswered greeting just
+   leaves the way he came. Either way he comes again at the next regular slot.
 5. If several reminders are due, they wait in a queue and come one at a time.
 
 ## Schedule rules (ReminderEngine)

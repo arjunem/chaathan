@@ -6,6 +6,7 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         ResizeMode="NoResize" WindowStartupLocation="Manual">
+    <Grid>
     <!-- The window is stretched from a screen edge to where he stops; this column slides in it. -->
     <Grid x:Name="Column" Width="300" HorizontalAlignment="Left">
         <Grid.RenderTransform>
@@ -47,5 +48,26 @@
                  RenderTransformOrigin="0.5,0.5" ToolTip="Click me to say yes">
             <ContentControl x:Name="CharacterHost" />
         </Viewbox>
+    </Grid>
+
+        <!-- "Shazam!" burst. It stays where he stood while he dashes away. -->
+        <Canvas x:Name="Burst" Width="300" Height="180" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                Opacity="0" IsHitTestVisible="False">
+            <Canvas.RenderTransform>
+                <TranslateTransform x:Name="BurstSlide" />
+            </Canvas.RenderTransform>
+            <Canvas Canvas.Left="150" Canvas.Top="100">
+                <Canvas.RenderTransform>
+                    <ScaleTransform x:Name="BurstScale" />
+                </Canvas.RenderTransform>
+                <Polygon Fill="#FFD43B" Stroke="#E8760C" StrokeThickness="3" StrokeLineJoin="Round"
+                         Points="0,-72 13,-30 52,-52 31,-13 74,0 31,13 52,52 13,30 0,72 -13,30 -52,52 -31,13 -74,0 -31,-13 -52,-52 -13,-30" />
+                <Polygon Fill="#FFFDF7" Points="8,-42 -20,6 -2,6 -10,42 22,-10 4,-10" />
+            </Canvas>
+            <Border Canvas.Left="90" Canvas.Top="-8" Width="120" Background="#3A2A1A" CornerRadius="10" Padding="0,3">
+                <TextBlock Text="SHAZAM!" TextAlignment="Center" FontFamily="Segoe UI" FontWeight="Black"
+                           FontSize="18" Foreground="#FFD43B" />
+            </Border>
+        </Canvas>
     </Grid>
 </Window>
