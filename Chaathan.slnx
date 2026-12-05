@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Chaathan.App/Chaathan.App.csproj" />
+    <Project Path="src/Chaathan.Core/Chaathan.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Chaathan.Tests/Chaathan.Tests.csproj" />
+  </Folder>
+</Solution>

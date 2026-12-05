@@ -1,0 +1,360 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Chaathan.Core;
+using H.NotifyIcon;
+
+namespace Chaathan.App;
+
+/// <summary>
+/// Tray app: no main window. Holds the settings, the reminder engine, the tray icon and
+/// the companion window, and shows one appearance at a time from a queue.
+/// </summary>
+public partial class App : Application
+{
+    private static readonly int[] IntervalChoices = [30, 45, 60, 90];
+
+    private static readonly int[] StopChoices = [10, 15, 20];
+
+    private readonly Queue<Appearance> _queue = new();
+    private readonly Random _random = new();
+    private Mutex? _singleInstance;
+    private SettingsStore _store = null!;
+    private AppSettings _settings = null!;
+    private ReminderEngine _engine = null!;
+    private CompanionWindow _companion = null!;
+    private TaskbarIcon? _tray;
+    private DispatcherTimer? _tick;
+    private bool _draining;
+
+    // Menu items whose text or ticks change.
+    private MenuItem _nextItem = null!;
+    private MenuItem _waterItem = null!;
+    private MenuItem _intervalItem = null!;
+    private MenuItem _pauseItem = null!;
+    private MenuItem _sideItem = null!;
+    private MenuItem _stopItem = null!;
+    private MenuItem _characterItem = null!;
+    private MenuItem _startupItem = null!;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        _singleInstance = new Mutex(initiallyOwned: true, @"Local\Chaathan.DesktopCompanion", out var isFirst);
+        if (!isFirst)
+        {
+            Shutdown(); // Chaathan is already running in the tray
+            return;
+        }
+
+        DispatcherUnhandledException += OnUnhandledException;
+
+        _store = new SettingsStore(SettingsStore.DefaultFolder);
+        _settings = _store.Load();
+        _settings.EnsureWater();
+        _settings.StartWithWindows = StartupRegistration.IsEnabled();
+        _engine = new ReminderEngine(_settings.Reminders);
+
+        _companion = new CompanionWindow();
+        LoadCharacter(_settings.Character);
+
+        _tray = new TaskbarIcon
+        {
+            ToolTipText = "Chaathan",
+            IconSource = new BitmapImage(new Uri("pack://application:,,,/Assets/chaathan.ico")),
+            ContextMenu = BuildMenu(),
+        };
+        _tray.TrayMouseDoubleClick += (_, _) => ShowWaterPreview();
+        _tray.ForceCreate(false); // efficiency mode would make the walk stutter
+
+        _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        _tick.Tick += (_, _) => CheckReminders();
+        _tick.Start();
+
+        if (!_settings.HasGreeted)
+        {
+            _settings.HasGreeted = true;
+            Save();
+            Enqueue(new Appearance(
+                "Namaskaram! Njan Chaathan. I'll remind you to drink water. " +
+                "Right-click my face near the clock for options.",
+                Mood.Laugh, Pose.Walk, AsksToDrink: false));
+        }
+        Log("Started.");
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _tick?.Stop();
+        _tray?.Dispose();
+        _singleInstance?.Dispose();
+        base.OnExit(e);
+    }
+
+    // ---- reminders ---------------------------------------------------------------------
+
+    private void CheckReminders()
+    {
+        foreach (var r in _engine.CollectDue())
+            Enqueue(new Appearance(r.PickMessage(_random), r.Mood, r.Pose, AsksToDrink: true, r));
+    }
+
+    private void ShowWaterPreview()
+    {
+        var water = _settings.EnsureWater();
+        // A preview isn't tied to the schedule, so the answer doesn't change anything.
+        Enqueue(new Appearance(water.PickMessage(_random), water.Mood, water.Pose, AsksToDrink: true));
+    }
+
+    private void Enqueue(Appearance appearance)
+    {
+        // Don't stack the same reminder twice if one is already waiting.
+        if (appearance.Reminder is { } r && _queue.Any(q => q.Reminder?.Id == r.Id))
+            return;
+        _queue.Enqueue(appearance);
+        _ = DrainQueueAsync();
+    }
+
+    private async Task DrainQueueAsync()
+    {
+        if (_draining) return;
+        _draining = true;
+        try
+        {
+            while (_queue.Count > 0)
+            {
+                var a = _queue.Dequeue();
+                var outcome = await _companion.PresentAsync(a, _settings.StaySeconds,
+                    _settings.ComeFrom, _settings.StopPercent);
+                // Either answer leaves the schedule alone: he is next due one interval on.
+                if (a.Reminder is { } r)
+                    Log($"{r.Title}: {outcome}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("Appearance failed: " + ex);
+        }
+        finally
+        {
+            _draining = false;
+        }
+    }
+
+    // ---- characters --------------------------------------------------------------------
+
+    private void LoadCharacter(string name)
+    {
+        foreach (var candidate in new[] { name, CharacterLibrary.FallbackName })
+        {
+            var info = CharacterLibrary.Find(candidate);
+            if (info is null)
+            {
+                Log($"Character '{candidate}' not found in {CharacterLibrary.BuiltInFolder} or {CharacterLibrary.UserFolder}.");
+                continue;
+            }
+            try
+            {
+                _companion.SetCharacter(CharacterLibrary.Load(info));
+                if (!candidate.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    Log($"Using '{candidate}' instead of '{name}'.");
+                return;
+            }
+            catch (Exception ex)
+            {
+                Log($"Could not load character '{candidate}': {ex.Message}");
+            }
+        }
+        MessageBox.Show("No character could be loaded. Check the Characters folder next to Chaathan.exe.",
+            "Chaathan", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    // ---- tray menu ---------------------------------------------------------------------
+
+    private ContextMenu BuildMenu()
+    {
+        var menu = new ContextMenu();
+
+        menu.Items.Add(new MenuItem { Header = "Chaathan", IsEnabled = false, FontWeight = FontWeights.Bold });
+        _nextItem = new MenuItem { IsEnabled = false };
+        menu.Items.Add(_nextItem);
+        menu.Items.Add(new Separator());
+
+        menu.Items.Add(Item("Call Chaathan now", ShowWaterPreview));
+
+        _waterItem = new MenuItem { Header = "Water reminder", IsCheckable = true };
+        _waterItem.Click += (_, _) =>
+        {
+            var water = _settings.EnsureWater();
+            water.Enabled = _waterItem.IsChecked;
+            _engine.Reschedule(water.Id);
+            Save();
+        };
+        menu.Items.Add(_waterItem);
+
+        _intervalItem = new MenuItem { Header = "Remind me every" };
+        foreach (var minutes in IntervalChoices)
+        {
+            var choice = new MenuItem { Header = $"{minutes} minutes", Tag = minutes, IsCheckable = true };
+            choice.Click += (_, _) =>
+            {
+                var water = _settings.EnsureWater();
+                water.IntervalMinutes = minutes;
+                _engine.Reschedule(water.Id);
+                Save();
+            };
+            _intervalItem.Items.Add(choice);
+        }
+        menu.Items.Add(_intervalItem);
+
+        _pauseItem = Item("Pause for 1 hour", () =>
+        {
+            if (_engine.IsPaused) _engine.Resume();
+            else _engine.Pause(TimeSpan.FromHours(1));
+        });
+        menu.Items.Add(_pauseItem);
+
+        menu.Items.Add(new Separator());
+
+        _sideItem = new MenuItem { Header = "Comes from" };
+        foreach (var side in Enum.GetValues<ScreenSide>())
+        {
+            var choice = new MenuItem { Header = side.ToString(), Tag = side, IsCheckable = true };
+            choice.Click += (_, _) =>
+            {
+                _settings.ComeFrom = side;
+                Save();
+            };
+            _sideItem.Items.Add(choice);
+        }
+        menu.Items.Add(_sideItem);
+
+        _stopItem = new MenuItem { Header = "Stops at" };
+        foreach (var percent in StopChoices)
+        {
+            var choice = new MenuItem { Header = $"{percent}% from the edge", Tag = percent, IsCheckable = true };
+            choice.Click += (_, _) =>
+            {
+                _settings.StopPercent = percent;
+                Save();
+            };
+            _stopItem.Items.Add(choice);
+        }
+        menu.Items.Add(_stopItem);
+
+        _characterItem = new MenuItem { Header = "Character" };
+        menu.Items.Add(_characterItem);
+
+        _startupItem = new MenuItem { Header = "Start with Windows", IsCheckable = true };
+        _startupItem.Click += (_, _) =>
+        {
+            StartupRegistration.Set(_startupItem.IsChecked);
+            _settings.StartWithWindows = _startupItem.IsChecked;
+            Save();
+        };
+        menu.Items.Add(_startupItem);
+
+        menu.Items.Add(Item("Open settings folder", () =>
+        {
+            Directory.CreateDirectory(_store.Folder);
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_store.Folder}\"") { UseShellExecute = true });
+        }));
+
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Exit", Shutdown));
+
+        menu.Opened += (_, _) => RefreshMenu();
+        RefreshMenu();
+        return menu;
+    }
+
+    private void RefreshMenu()
+    {
+        var water = _settings.EnsureWater();
+
+        _nextItem.Header = _engine.IsPaused
+            ? $"Paused until {_engine.PausedUntil:HH:mm}"
+            : _engine.Soonest() is { } next
+                ? $"Next: {next.Reminder.Title} at {FormatWhen(next.At)}"
+                : "No reminders scheduled";
+
+        _waterItem.IsChecked = water.Enabled;
+        foreach (MenuItem choice in _intervalItem.Items)
+            choice.IsChecked = (int)choice.Tag == water.IntervalMinutes;
+        _pauseItem.Header = _engine.IsPaused ? "Resume reminders" : "Pause for 1 hour";
+        _startupItem.IsChecked = StartupRegistration.IsEnabled();
+        foreach (MenuItem choice in _sideItem.Items)
+            choice.IsChecked = (ScreenSide)choice.Tag == _settings.ComeFrom;
+        foreach (MenuItem choice in _stopItem.Items)
+            choice.IsChecked = (int)choice.Tag == _settings.StopPercent;
+
+        _characterItem.Items.Clear();
+        foreach (var c in CharacterLibrary.Discover())
+        {
+            var item = new MenuItem
+            {
+                Header = c.Name,
+                IsCheckable = true,
+                IsChecked = c.Name.Equals(_settings.Character, StringComparison.OrdinalIgnoreCase),
+            };
+            item.Click += (_, _) =>
+            {
+                if (_companion.IsPresenting) return; // switch once he has walked off
+                _settings.Character = c.Name;
+                LoadCharacter(c.Name);
+                Save();
+            };
+            _characterItem.Items.Add(item);
+        }
+        _characterItem.Items.Add(new Separator());
+        _characterItem.Items.Add(Item("Open my characters folder", () =>
+        {
+            Directory.CreateDirectory(CharacterLibrary.UserFolder);
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{CharacterLibrary.UserFolder}\"") { UseShellExecute = true });
+        }));
+    }
+
+    private static string FormatWhen(DateTime at) =>
+        at.Date == DateTime.Today ? at.ToString("HH:mm")
+        : at.Date == DateTime.Today.AddDays(1) ? "tomorrow " + at.ToString("HH:mm")
+        : at.ToString("ddd HH:mm");
+
+    private static MenuItem Item(string header, Action onClick)
+    {
+        var item = new MenuItem { Header = header };
+        item.Click += (_, _) => onClick();
+        return item;
+    }
+
+    // ---- housekeeping ------------------------------------------------------------------
+
+    private void Save()
+    {
+        try { _store.Save(_settings); }
+        catch (Exception ex) { Log("Could not save settings: " + ex.Message); }
+    }
+
+    private void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        Log("Unhandled: " + e.Exception);
+        e.Handled = true; // keep the tray app alive; details are in log.txt
+    }
+
+    internal static void Log(string line)
+    {
+        try
+        {
+            Directory.CreateDirectory(SettingsStore.DefaultFolder);
+            File.AppendAllText(Path.Combine(SettingsStore.DefaultFolder, "log.txt"),
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {line}{Environment.NewLine}");
+        }
+        catch
+        {
+            // logging must never crash the app
+        }
+    }
+}

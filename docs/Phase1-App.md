@@ -1,0 +1,87 @@
+# Chaathan Phase 1 app
+
+A tray app (C# / .NET 10 / WPF). Chaathan walks along the top of the taskbar and reminds
+you to drink water. It replaces the Phase 0 PowerShell + Task Scheduler prototype.
+
+## Layout
+
+```
+Chaathan.slnx
+src/Chaathan.Core/      reminder engine, settings (no WPF, fully testable)
+src/Chaathan.App/       tray icon, companion window, character loading
+  Characters/           *.Character.xaml files copied next to Chaathan.exe
+  Assets/chaathan.ico   tray and app icon
+tests/Chaathan.Tests/   xUnit tests for the engine and settings
+```
+
+## First run
+
+1. Copy `prototype/Chaathan.Character.xaml` to `src/Chaathan.App/Characters/Chaathan.Character.xaml`.
+   (Without it the app uses the purple **Classic** placeholder.)
+2. In the repo folder:
+
+   ```
+   dotnet test
+   dotnet run --project src/Chaathan.App
+   ```
+
+3. Chaathan says hello on the first start. After that, look for his face in the tray
+   (near the clock; it may be under the ^ arrow). Double-click it to call him at any time.
+
+## Tray menu (right-click)
+
+- **Next: Water at 10:45** shows when he will come next.
+- **Call Chaathan now** shows a preview. It doesn't change the schedule.
+- **Water reminder** turns it on or off. **Remind me every** sets 30, 45, 60 or 90 minutes.
+- **Pause for 1 hour** / **Resume reminders**.
+- **Comes from** picks the left or right edge. **Stops at** sets how far in he comes: 10, 15 or 20%.
+- **Character** switches character. **Open my characters folder** is where you drop your own.
+- **Start with Windows** uses the per-user Run key, so no admin is needed.
+- **Open settings folder** opens `%AppData%\Chaathan` (`settings.json`, `log.txt`).
+
+## How an appearance works
+
+1. The window (330 high, transparent, always on top, never steals focus, hidden from Alt+Tab)
+   sits on top of the taskbar of the screen the mouse pointer is on. It reaches from the chosen
+   edge to where he stops and never past the screen, so nothing shows on a neighbouring monitor.
+2. He arrives according to the pose: walk or run in from the chosen edge (`ComeFrom`) and stop
+   `StopPercent` (10-20) of the screen width from it, peek round that edge, or fade in for
+   meditate and rest. On narrow screens he stops a little further in so the bubble fits.
+3. A speech bubble shows the message, and his mouth flaps for about 2.4 seconds. Then he
+   shows the mood face and blinks every few seconds.
+4. **Yes, I will** (or a click on him) makes him laugh. **Remind me next time** makes him look
+   thoughtful. Either way he comes again at the next regular slot. If nobody answers in
+   60 seconds (`StaySeconds`), he looks sleepy. Then he goes back the way he came.
+5. If several reminders are due, they wait in a queue and come one at a time.
+
+## Schedule rules (ReminderEngine)
+
+- The default is every 45 min, 9:00 to 18:00, Monday to Friday. The first reminder of the
+  day is at 9:45. All of this can be edited in `settings.json`.
+- If the PC was asleep through several slots, he comes once, not once per slot. He won't
+  come for a missed slot after hours.
+- After a pause ends, an overdue reminder comes once.
+
+## Characters
+
+Any `<Name>.Character.xaml` in `Characters\` next to the exe, or in `%AppData%\Chaathan\Characters\`,
+shows up in the Character menu. The root must be a sized `Canvas` with the feet on its bottom edge.
+Named parts are optional. Names ignore case, `-` and `_`.
+
+| Purpose | Names (aliases from svg2xaml.py in brackets) |
+| --- | --- |
+| Standing body, swapped for poses | `PoseStand` (`PoseStanding`) |
+| Poses | `PoseRun`, `PoseMeditate`, `PosePeek`, `PoseRest` |
+| Eyes | `Eyes`, `EyesBlink` (`EyesClosed`), `EyesHappy`, `EyesSleepy` |
+| Mouths | `MouthHappy` (`Mouth`), `MouthSurprised`, `MouthSmirk`, `MouthClosed`, `MouthOpenSmall`, `MouthLaugh`, `MouthThinking`, `MouthSad` |
+| Swing while walking | `LegLeft` (`LegL`), `LegRight` (`LegR`), `Tail`, `Head` |
+
+A swinging part uses its own `RotateTransform` (its `CenterX`/`CenterY` is the pivot) if it has
+one. `Tag="0.35"` scales the swing.
+
+## Not in this version yet
+
+- Velopack installer and auto-update (Phase 1 plan item; next step)
+- Thulli the water droplet character
+- Settings window (edit hours and days without touching settings.json)
+- Hiding during full-screen apps

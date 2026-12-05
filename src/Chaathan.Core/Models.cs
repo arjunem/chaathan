@@ -1,0 +1,92 @@
+namespace Chaathan.Core;
+
+/// <summary>The face Chaathan makes after he finishes talking.</summary>
+public enum Mood { Happy, Surprised, Smirk, Laugh, Thinking, Sleepy }
+
+/// <summary>How Chaathan arrives. Agreed mapping: walk = everyday, run = urgent,
+/// peek = gentle, meditate = break, rest = end of day / do not disturb.</summary>
+public enum Pose { Walk, Run, Peek, Meditate, Rest }
+
+/// <summary>What the user did with a reminder.</summary>
+public enum ReminderOutcome { Done, NextTime, Missed }
+
+/// <summary>The screen edge Chaathan comes from.</summary>
+public enum ScreenSide { Left, Right }
+
+/// <summary>A repeating reminder, e.g. "drink water every 45 minutes, 9 to 6, weekdays".</summary>
+public sealed class ReminderDefinition
+{
+    public string Id { get; set; } = "";
+    public string Title { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+    public int IntervalMinutes { get; set; } = 45;
+    public TimeOnly ActiveFrom { get; set; } = new(9, 0);
+    public TimeOnly ActiveUntil { get; set; } = new(18, 0);
+    public List<DayOfWeek> Days { get; set; } = [.. Weekdays];
+    public List<string> Messages { get; set; } = [];
+    public Mood Mood { get; set; } = Mood.Happy;
+    public Pose Pose { get; set; } = Pose.Walk;
+    public int SnoozeMinutes { get; set; } = 10;
+
+    public static readonly DayOfWeek[] Weekdays =
+    [
+        DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday,
+        DayOfWeek.Thursday, DayOfWeek.Friday,
+    ];
+
+    public const string WaterId = "water";
+
+    public static ReminderDefinition Water() => new()
+    {
+        Id = WaterId,
+        Title = "Water",
+        IntervalMinutes = 45,
+        ActiveFrom = new(9, 0),
+        ActiveUntil = new(18, 0),
+        Days = [.. Weekdays],
+        Mood = Mood.Happy,
+        Pose = Pose.Walk,
+        SnoozeMinutes = 10,
+        Messages =
+        [
+            "Vellam kudicho? Time for a glass of water.",
+            "Oru glass vellam kudikkoo! Small sip, big difference.",
+            "Water break! Stretch a little and drink up.",
+            "Chaathan says: drink some water now.",
+        ],
+    };
+
+    /// <summary>Picks one of the messages, or a fallback when none are set.</summary>
+    public string PickMessage(Random random) =>
+        Messages.Count == 0 ? $"{Title} time!" : Messages[random.Next(Messages.Count)];
+}
+
+/// <summary>Everything saved in %AppData%\Chaathan\settings.json.</summary>
+public sealed class AppSettings
+{
+    public int Version { get; set; } = 1;
+    public string Character { get; set; } = "Chaathan";
+    /// <summary>How long Chaathan waits for an answer before walking off.</summary>
+    public int StaySeconds { get; set; } = 60;
+    /// <summary>Which edge of the screen he comes from and goes back to.</summary>
+    public ScreenSide ComeFrom { get; set; } = ScreenSide.Left;
+    /// <summary>How far from that edge he stops, in percent of the screen width (10-20).</summary>
+    public int StopPercent { get; set; } = 15;
+    public const int MinStopPercent = 10;
+    public const int MaxStopPercent = 20;
+    public bool StartWithWindows { get; set; }
+    public bool HasGreeted { get; set; }
+    public List<ReminderDefinition> Reminders { get; set; } = [ReminderDefinition.Water()];
+
+    /// <summary>Makes sure the built-in water reminder exists (old or hand-edited files).</summary>
+    public ReminderDefinition EnsureWater()
+    {
+        var water = Reminders.FirstOrDefault(r => r.Id == ReminderDefinition.WaterId);
+        if (water is null)
+        {
+            water = ReminderDefinition.Water();
+            Reminders.Insert(0, water);
+        }
+        return water;
+    }
+}
