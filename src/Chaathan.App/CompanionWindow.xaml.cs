@@ -26,6 +26,8 @@ public partial class CompanionWindow : Window
     private const double WalkSpeed = 170; // DIPs per second
     private const double RunSpeed = 560;
     private const double SadSpeed = 65;
+    private const double CharacterHeight = 180; // at Medium size
+    private const double BubbleSpace = 150;     // room above him for the speech bubble
     private const double DashSpeed = 1800; // the "shazam" exit
     private const double SlowingDistance = 70; // he eases to a stop over this far
 
@@ -35,6 +37,7 @@ public partial class CompanionWindow : Window
     private static readonly Gait Stroll = new(260, 4, 1);
     private static readonly Gait Running = new(110, 6, 1);
     private static readonly Gait Trudge = new(520, 1.5, 0.45, HeadDroop: 4);
+    private static readonly Gait Stomp = new(210, 7, 1.2);
 
     private static readonly string[] DoneLines =
         ["Adipoli! See you in a bit.", "Kollam! Nice one.", "Shabash! Keep it up."];
@@ -45,14 +48,20 @@ public partial class CompanionWindow : Window
     private readonly ScaleTransform _facing = new(); // ScaleX -1 mirrors him
     private readonly List<Swinger> _swingers = [];
     private Swinger? _head;
-    private readonly List<Bender> _benders = [];
+    private readonly ScaleTransform _squash = new();
+    private FluidWalker? _walker; // set for jointed characters, which are posed frame by frame
+    private TimeSpan _lastFrame;
+    private double _lastX;
+    private double _size = 1; // 1 = Medium
+    private double _bodyAxis; // how far his body sits right of the middle, in character units
     private CharacterRig? _rig;
+    private CharacterVoice _voice = new();
     private TaskCompletionSource<ReminderOutcome>? _answer;
 
     public CompanionWindow()
     {
         InitializeComponent();
-        CharacterHost.RenderTransform = _bob;
+        CharacterHost.RenderTransform = new TransformGroup { Children = { _squash, _bob } };
         CharacterBox.RenderTransform = _facing;
         _blinkTimer.Tick += OnBlinkTimer;
         SourceInitialized += (_, _) => Native.MakeToolWindowThatNeverStealsFocus(this);
@@ -60,45 +69,56 @@ public partial class CompanionWindow : Window
 
     public bool IsPresenting { get; private set; }
 
-    public void SetCharacter(FrameworkElement root)
+    public void SetCharacter(FrameworkElement root, CharacterVoice? voice = null)
     {
+        _voice = voice ?? new CharacterVoice();
         CharacterHost.Content = root;
         _rig = new CharacterRig(root);
         _rig.ShowPose("stand");
         _rig.ResetFace();
         _swingers.Clear();
         _head = null;
-        _benders.Clear();
+        _squash.CenterX = Half(root.Width);
+        _squash.CenterY = double.IsNaN(root.Height) ? 0 : root.Height;
+        _bodyAxis = _rig.Head?.RenderTransform is RotateTransform neck && !double.IsNaN(root.Width)
+            ? neck.CenterX - root.Width / 2
+            : 0;
+        _walker = FluidWalker.TryCreate(_rig);
+        if (_walker is not null)
+        {
+            _bodyAxis = 0; // jointed characters are drawn centred
+            return;
+        }
         AddSwinger(_rig.LegLeft, 18);
         AddSwinger(_rig.LegRight, -18); // opposite phase to the left leg
         AddSwinger(_rig.Tail, 10);
         _head = AddSwinger(_rig.Head, 4);
         AddSwinger(_rig.ArmLeft, -24); // each arm swings against the leg on its side
         AddSwinger(_rig.ArmRight, 24);
-        // A knee folds while its leg comes forward; an elbow folds as its hand comes forward.
-        AddBender(_rig.KneeLeft, 42, secondStep: false, folds: true);
-        AddBender(_rig.KneeRight, 42, secondStep: true, folds: true);
-        AddBender(_rig.ElbowLeft, -28, secondStep: false, folds: false);
-        AddBender(_rig.ElbowRight, -28, secondStep: true, folds: false);
+
+        static double Half(double length) => double.IsNaN(length) ? 0 : length / 2;
     }
 
     /// <summary>Runs one full appearance and returns what the user did.</summary>
-    public async Task<ReminderOutcome> PresentAsync(Appearance a, int staySeconds, ScreenSide side, int stopPercent)
+    public async Task<ReminderOutcome> PresentAsync(Appearance a, int staySeconds, ScreenSide side, int stopPercent,
+        CharacterSize size = CharacterSize.Medium)
     {
         IsPresenting = true;
         try
         {
             var area = CurrentWorkArea();
+            SetSize(AppSettings.ScaleFor(size));
             // A peek hugs the edge; every other arrival stops 10-20% in from it.
             var plan = a.Pose == Pose.Peek
-                ? StagePlan.AtEdge(area.Left, area.Width, side)
-                : StagePlan.For(area.Left, area.Width, side, stopPercent);
+                ? StagePlan.AtEdge(area.Left, area.Width, side, _size)
+                : StagePlan.For(area.Left, area.Width, side, stopPercent, _size);
             Width = plan.WindowWidth;
             Left = plan.WindowLeft;
             Top = area.Bottom - Height;
 
             HideBubble();
             ResetPosture();
+            CompositionTarget.Rendering += OnFrame;
             _rig?.ResetFace();
             await ArriveAsync(a.Pose, side, plan);
 
@@ -106,7 +126,7 @@ public partial class CompanionWindow : Window
             _blinkTimer.Start();
 
             _answer = new TaskCompletionSource<ReminderOutcome>(); // clicks count while he talks
-            ShowBubble(a.Message, a.AsksToDrink);
+            ShowBubble(a.AsksToDrink ? _voice.Ask ?? a.Message : a.Message, a.AsksToDrink);
             await TalkAsync(TimeSpan.FromSeconds(2.4), _answer.Task);
             _rig?.ApplyMood(a.Mood);
 
@@ -121,7 +141,10 @@ public partial class CompanionWindow : Window
             if (outcome == ReminderOutcome.Done)
                 await ShazamAwayAsync(a, side, plan);
             else if (a.AsksToDrink)
-                await TrudgeAwayAsync(outcome, side, plan);
+                if (_voice.SkipStyle == SkipStyle.Angry)
+                    await HuffAwayAsync(side, plan);
+                else
+                    await TrudgeAwayAsync(outcome, side, plan);
             else // an unanswered greeting just leaves quietly
             {
                 HideBubble();
@@ -132,10 +155,19 @@ public partial class CompanionWindow : Window
         finally
         {
             _blinkTimer.Stop();
+            CompositionTarget.Rendering -= OnFrame;
             ResetPosture();
             Hide();
             IsPresenting = false;
         }
+    }
+
+    private void SetSize(double scale)
+    {
+        _size = scale;
+        CharacterRow.Height = new GridLength(CharacterHeight * scale);
+        Height = BubbleSpace + CharacterHeight * scale;
+        BurstSize.ScaleX = BurstSize.ScaleY = scale;
     }
 
     // ---- arriving and leaving -------------------------------------------------------------
@@ -200,7 +232,7 @@ public partial class CompanionWindow : Window
         {
             case Pose.Walk:
             case Pose.Run:
-                await TurnAsync(side, 220);
+                await TurnAsync(side, 420);
                 _rig?.ResetFace();
                 _rig?.ShowPose(pose == Pose.Run ? "run" : "stand");
                 await MoveToAsync(plan.HiddenX, pose == Pose.Run ? RunSpeed : WalkSpeed,
@@ -218,16 +250,24 @@ public partial class CompanionWindow : Window
     /// <param name="gait">Walking animation to play on the way; null just slides him.</param>
     private async Task MoveToAsync(double x, double speed, Gait? gait = null, bool easeToStop = false)
     {
+        if (_walker is not null && gait is not null && gait != Running)
+            speed = WalkStyle(gait).Speed * _size; // longer legs, same step rhythm
         var from = Slide.X;
         var distance = Math.Abs(x - from);
+        // Arriving he starts off screen already walking; leaving he sets off from a standstill.
         var slowing = easeToStop ? Math.Min(SlowingDistance, distance) : 0;
-        var cruise = TimeSpan.FromSeconds((distance - slowing) / speed);
-        // Slowing down evenly from full speed takes twice as long as cruising the same distance.
+        var starting = !easeToStop && gait is not null ? Math.Min(SlowingDistance / 2, distance) : 0;
+        // Changing speed evenly takes twice as long as cruising the same distance.
+        var setOff = TimeSpan.FromSeconds(2 * starting / speed);
+        var cruise = setOff + TimeSpan.FromSeconds((distance - slowing - starting) / speed);
         var total = cruise + TimeSpan.FromSeconds(Math.Max(0.05, 2 * slowing / speed));
+        var direction = Math.Sign(x - from);
 
         var move = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
         move.KeyFrames.Add(new LinearDoubleKeyFrame(from, TimeSpan.Zero));
-        move.KeyFrames.Add(new LinearDoubleKeyFrame(x - Math.Sign(x - from) * slowing, cruise));
+        move.KeyFrames.Add(new EasingDoubleKeyFrame(from + direction * starting, setOff,
+            new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+        move.KeyFrames.Add(new LinearDoubleKeyFrame(x - direction * slowing, cruise));
         move.KeyFrames.Add(new EasingDoubleKeyFrame(x, total, new QuadraticEase { EasingMode = EasingMode.EaseOut }));
 
         if (gait is not null) StartWalking(gait);
@@ -249,16 +289,67 @@ public partial class CompanionWindow : Window
         return done.Task;
     }
 
-    /// <summary>Turns round smoothly instead of flipping in one frame.</summary>
-    private Task TurnAsync(ScreenSide direction, int milliseconds)
+    /// <summary>
+    /// Turns round the way a cartoon does: a look back, a dip, the body comes round at the
+    /// bottom of the dip, and up again. Squashing him flat and flipping looked like a spinning card.
+    /// </summary>
+    private async Task TurnAsync(ScreenSide direction, int milliseconds)
     {
-        var to = direction == ScreenSide.Right ? 1.0 : -1.0;
-        var turn = new DoubleAnimation(_facing.ScaleX, to, TimeSpan.FromMilliseconds(milliseconds))
+        var half = TimeSpan.FromMilliseconds(milliseconds / 2.0);
+        if (_walker is not null)
         {
-            FillBehavior = FillBehavior.Stop,
-            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
-        };
-        return RunAsync(_facing, ScaleTransform.ScaleXProperty, turn, () => _facing.ScaleX = to);
+            _walker.LookBack = true;
+            await Task.Delay(half);
+            _walker.CrouchTarget = 7;
+            await Task.Delay(half / 2);
+            ComeRound(direction);
+            _walker.LookBack = false;
+            _walker.CrouchTarget = 0;
+            await Task.Delay(half);
+            return;
+        }
+
+        await Squash(1, 0.9, EasingMode.EaseOut);
+        ComeRound(direction);
+        await Squash(0.9, 1, EasingMode.EaseIn);
+
+        Task Squash(double from, double to, EasingMode mode)
+        {
+            DoubleAnimation Make(double a, double b) => new(a, b, half)
+            {
+                FillBehavior = FillBehavior.Stop,
+                EasingFunction = new SineEase { EasingMode = mode },
+            };
+            _squash.BeginAnimation(ScaleTransform.ScaleXProperty, Make(2 - from, 2 - to));
+            return RunAsync(_squash, ScaleTransform.ScaleYProperty, Make(from, to), () => _squash.ScaleY = 1);
+        }
+    }
+
+    /// <summary>Mirrors him about his own body, so he doesn't jump sideways as he turns.</summary>
+    private void ComeRound(ScreenSide direction)
+    {
+        var before = _facing.ScaleX;
+        Face(direction);
+        Slide.X += (before - _facing.ScaleX) * _bodyAxis * CharacterScale;
+    }
+
+    /// <summary>Screen units per character unit.</summary>
+    private double CharacterScale =>
+        CharacterHost.Content is FrameworkElement { Height: > 0 } root && CharacterBox.ActualHeight > 0
+            ? CharacterBox.ActualHeight / root.Height
+            : _size;
+
+    private void OnFrame(object? sender, EventArgs e)
+    {
+        var now = ((RenderingEventArgs)e).RenderingTime;
+        if (now == _lastFrame) return;
+        var seconds = Math.Min(0.05, (now - _lastFrame).TotalSeconds);
+        _lastFrame = now;
+
+        var moved = Math.Abs(Slide.X - _lastX);
+        _lastX = Slide.X;
+        if (moved > 40) moved = 0; // placed somewhere new, not walked there
+        _walker?.Update(seconds, moved / CharacterScale);
     }
 
     private Task FadeToAsync(double opacity, TimeSpan duration)
@@ -279,45 +370,16 @@ public partial class CompanionWindow : Window
     /// <summary>One part that rocks back and forth while walking.</summary>
     private sealed record Swinger(RotateTransform Rotate, double Angle, double Rest);
 
-    /// <summary>A knee or elbow: folds one way from rest, in time with the steps.</summary>
-    private sealed record Bender(RotateTransform Rotate, double Angle, double Rest, bool SecondStep, bool Folds);
-
-    private void AddBender(FrameworkElement? part, double degrees, bool secondStep, bool folds)
-    {
-        if (part?.RenderTransform is not RotateTransform existing) return; // needs its own pivot
-        var rotate = existing.IsFrozen ? existing.Clone() : existing;
-        part.RenderTransform = rotate;
-        _benders.Add(new Bender(rotate, degrees * CharacterRig.SwingAmount(part), rotate.Angle, secondStep, folds));
-    }
-
-    private static AnimationTimeline Bending(Bender b, TimeSpan step, double swing)
-    {
-        var bent = b.Rest + b.Angle * swing;
-        if (!b.Folds) // elbow: eases in and out once per stride
-            return new DoubleAnimation(b.Rest, bent, step)
-            {
-                AutoReverse = true,
-                RepeatBehavior = RepeatBehavior.Forever,
-                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
-                BeginTime = b.SecondStep ? -step * 1.5 : -step / 2,
-            };
-
-        // Knee: straight while the foot is on the ground, folded half way through its swing.
-        var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
-        var knee = new DoubleAnimationUsingKeyFrames
-        {
-            RepeatBehavior = RepeatBehavior.Forever,
-            BeginTime = b.SecondStep ? step / 2 : -step / 2,
-        };
-        knee.KeyFrames.Add(new LinearDoubleKeyFrame(b.Rest, TimeSpan.Zero));
-        knee.KeyFrames.Add(new LinearDoubleKeyFrame(b.Rest, step));
-        knee.KeyFrames.Add(new EasingDoubleKeyFrame(bent, step * 1.5, ease));
-        knee.KeyFrames.Add(new EasingDoubleKeyFrame(b.Rest, step * 2, ease));
-        return knee;
-    }
+    private static FluidWalker.Style WalkStyle(Gait gait) =>
+        gait == Trudge ? FluidWalker.Sad : gait == Stomp ? FluidWalker.Huff : FluidWalker.Stroll;
 
     private void StartWalking(Gait gait)
     {
+        if (_walker is not null)
+        {
+            _walker.BeginWalk(WalkStyle(gait));
+            return;
+        }
         var step = TimeSpan.FromMilliseconds(gait.StepMs);
         _bob.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, -gait.Bounce, step / 2)
         {
@@ -339,21 +401,17 @@ public partial class CompanionWindow : Window
             };
             s.Rotate.BeginAnimation(RotateTransform.AngleProperty, swing);
         }
-        foreach (var b in _benders)
-            b.Rotate.BeginAnimation(RotateTransform.AngleProperty, Bending(b, step, gait.Swing));
     }
 
     /// <summary>Lets the bounce and limbs settle back gently.</summary>
     private void StopWalking()
     {
+        _walker?.EndWalk();
         var settle = TimeSpan.FromMilliseconds(180);
         _bob.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, settle) { FillBehavior = FillBehavior.Stop });
         foreach (var s in _swingers)
             s.Rotate.BeginAnimation(RotateTransform.AngleProperty,
                 new DoubleAnimation(s.Rest, settle) { FillBehavior = FillBehavior.Stop });
-        foreach (var b in _benders)
-            b.Rotate.BeginAnimation(RotateTransform.AngleProperty,
-                new DoubleAnimation(b.Rest, settle) { FillBehavior = FillBehavior.Stop });
     }
 
     /// <summary>Drops every movement and effect at once, ready for the next appearance.</summary>
@@ -362,8 +420,9 @@ public partial class CompanionWindow : Window
         _bob.BeginAnimation(TranslateTransform.YProperty, null);
         foreach (var s in _swingers)
             s.Rotate.BeginAnimation(RotateTransform.AngleProperty, null);
-        foreach (var b in _benders)
-            b.Rotate.BeginAnimation(RotateTransform.AngleProperty, null);
+        _walker?.Reset();
+        _squash.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        _squash.BeginAnimation(ScaleTransform.ScaleYProperty, null);
         Burst.BeginAnimation(OpacityProperty, null);
         BurstScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         BurstScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
@@ -418,7 +477,9 @@ public partial class CompanionWindow : Window
     /// <summary>"Yes": he is delighted, hops twice, and vanishes in a flash.</summary>
     private async Task ShazamAwayAsync(Appearance a, ScreenSide side, StagePlan plan)
     {
-        MessageText.Text = a.AsksToDrink ? DoneLines[_random.Next(DoneLines.Length)] : "Hehe!";
+        MessageText.Text = a.AsksToDrink
+            ? _voice.YesReply ?? DoneLines[_random.Next(DoneLines.Length)]
+            : "Hehe!";
         _rig?.ShowPose("stand");
         _rig?.ApplyMood(Mood.Laugh);
 
@@ -429,6 +490,12 @@ public partial class CompanionWindow : Window
             EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
             FillBehavior = FillBehavior.Stop,
         };
+        if (_walker is not null)
+        {
+            _walker.CrouchTarget = 8; // gathers himself before jumping
+            await Task.Delay(170);
+            _walker.CrouchTarget = 0;
+        }
         await RunAsync(_bob, TranslateTransform.YProperty, hop);
         await Task.Delay(600);
 
@@ -471,9 +538,9 @@ public partial class CompanionWindow : Window
     /// <summary>Skipped or ignored: his face falls, his head droops and he plods away.</summary>
     private async Task TrudgeAwayAsync(ReminderOutcome outcome, ScreenSide side, StagePlan plan)
     {
-        MessageText.Text = outcome == ReminderOutcome.NextTime
+        MessageText.Text = _voice.SkipReply ?? (outcome == ReminderOutcome.NextTime
             ? "Sheri... adutha thavana varaam."
-            : "Okay... njan pinne varaam.";
+            : "Okay... njan pinne varaam.");
         _rig?.ShowPose("stand");
         _rig?.SetMouth("MouthSad");
         _rig?.SetEyes("EyesSleepy");
@@ -482,11 +549,34 @@ public partial class CompanionWindow : Window
             {
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
             });
+        if (_walker is not null) _walker.SlumpTarget = 1;
         await Task.Delay(1800);
 
         HideBubble();
-        await TurnAsync(side, 600);
+        await TurnAsync(side, 800);
         await MoveToAsync(plan.HiddenX, SadSpeed, Trudge);
+    }
+
+    /// <summary>The cute temper: a cross face, two little stomps, then off with her nose up.</summary>
+    private async Task HuffAwayAsync(ScreenSide side, StagePlan plan)
+    {
+        MessageText.Text = _voice.SkipReply ?? "Hmph!";
+        _rig?.ShowPose("stand");
+        _rig?.ShowAngry();
+
+        var stomp = new DoubleAnimation(0, -11, TimeSpan.FromMilliseconds(130))
+        {
+            AutoReverse = true,
+            RepeatBehavior = new RepeatBehavior(2),
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop,
+        };
+        await RunAsync(_bob, TranslateTransform.YProperty, stomp);
+        await Task.Delay(1900);
+
+        HideBubble();
+        await TurnAsync(side, 320);
+        await MoveToAsync(plan.HiddenX, WalkSpeed, Stomp);
     }
 
     private void ShowBubble(string message, bool asksToDrink)
@@ -494,7 +584,8 @@ public partial class CompanionWindow : Window
         MessageText.Text = message;
         Buttons.Visibility = Visibility.Visible;
         NextTimeButton.Visibility = asksToDrink ? Visibility.Visible : Visibility.Collapsed;
-        YesButton.Content = asksToDrink ? "Yes, I will" : "OK";
+        YesButton.Content = asksToDrink ? _voice.YesButton ?? "Yes, I will" : "OK";
+        NextTimeButton.Content = _voice.SkipButton ?? "Remind me next time";
         Bubble.IsHitTestVisible = true;
         Bubble.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200)));
     }

@@ -18,25 +18,25 @@ public readonly record struct StagePlan(double WindowLeft, double WindowWidth, d
     private const double CharacterHalf = 80;
 
     /// <summary>Flush against the edge, for peeking round it.</summary>
-    public static StagePlan AtEdge(double areaLeft, double areaWidth, ScreenSide side) =>
-        At(areaLeft, areaWidth, side, ColumnWidth / 2);
+    public static StagePlan AtEdge(double areaLeft, double areaWidth, ScreenSide side, double scale = 1) =>
+        At(areaLeft, areaWidth, side, ColumnWidth / 2, scale);
 
     /// <param name="stopPercent">How far from the edge he stops, as a percentage of the
     /// screen width (kept within 10-20). On narrow screens he stops a little further in
     /// if the bubble would not fit otherwise.</param>
-    public static StagePlan For(double areaLeft, double areaWidth, ScreenSide side, int stopPercent)
+    public static StagePlan For(double areaLeft, double areaWidth, ScreenSide side, int stopPercent, double scale = 1)
     {
         var percent = Math.Clamp(stopPercent, AppSettings.MinStopPercent, AppSettings.MaxStopPercent);
         var centre = Math.Max(areaWidth * percent / 100, ColumnWidth / 2);
-        return At(areaLeft, areaWidth, side, centre);
+        return At(areaLeft, areaWidth, side, centre, scale);
     }
 
     /// <param name="centre">Distance from the edge to the middle of the standing column.</param>
-    private static StagePlan At(double areaLeft, double areaWidth, ScreenSide side, double centre)
+    private static StagePlan At(double areaLeft, double areaWidth, ScreenSide side, double centre, double scale)
     {
         var half = ColumnWidth / 2;
         var width = centre + half;
-        var hiddenCentre = -CharacterHalf; // distance from the edge, negative = beyond it
+        var hiddenCentre = -CharacterHalf * Math.Max(1, scale); // a bigger character hides further out // distance from the edge, negative = beyond it
 
         return side == ScreenSide.Left
             ? new StagePlan(areaLeft, width, centre - half, hiddenCentre - half)

@@ -1,12 +1,14 @@
 <!--
   Chaathan Fluid: Chaathan's head, face and poses, on a body with jointed arms and legs
-  (ArmLeft/Right > ElbowLeft/Right, LegLeft/Right > KneeLeft/Right).
+  (ArmLeft/Right > ElbowLeft/Right, LegLeft/Right > KneeLeft/Right > AnkleLeft/Right).
 -->
 <Canvas xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Width="92" Height="200" SnapsToDevicePixels="True">
 <Canvas x:Name="PoseStanding">
+<Canvas Canvas.Left="-12">
 <Ellipse Canvas.Left="30" Canvas.Top="194.5" Width="56" Height="6" Fill="#b1b3b7"/>
+<Canvas x:Name="UpperBack">
 <Canvas x:Name="Tail">
 <Canvas.RenderTransform><RotateTransform CenterX="44" CenterY="138" Angle="0"/></Canvas.RenderTransform>
 <Path Stroke="#0d0907" StrokeThickness="6.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 44,138 C 34,148 25,148 25,139 C 25,129 15,128 12,137"/>
@@ -26,6 +28,7 @@
 <Path Stroke="#f5a92b" StrokeThickness="3.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 68.4,127 L 75.6,127"/>
 </Canvas>
 </Canvas>
+</Canvas>
 <Canvas x:Name="LegRight">
 <Canvas.RenderTransform><RotateTransform CenterX="65" CenterY="140" Angle="-6"/></Canvas.RenderTransform>
 <Path Stroke="#0d0907" StrokeThickness="13" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 65,140 L 65,166"/>
@@ -34,8 +37,11 @@
 <Canvas.RenderTransform><RotateTransform CenterX="65" CenterY="166" Angle="0"/></Canvas.RenderTransform>
 <Path Stroke="#0d0907" StrokeThickness="10.4" StrokeStartLineCap="Flat" StrokeEndLineCap="Round" Data="M 65,170 L 65,190"/>
 <Path Stroke="#c0693e" StrokeThickness="8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 65,166 L 65,190"/>
+<Canvas x:Name="AnkleRight">
+<Canvas.RenderTransform><RotateTransform CenterX="65" CenterY="190" Angle="0"/></Canvas.RenderTransform>
 <Path Fill="#c0693e" Stroke="#0d0907" StrokeThickness="1.3" StrokeLineJoin="Round" Data="M 60.5,189 C 59,195 60,197.5 64,197.5 L 76,197.5 C 80,197.5 80,193 76,192.5 C 72,192 70,190 69,187 Z"/>
 <Path Stroke="#0d0907" StrokeThickness="0.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 74,194.5 L 74,197 M 77,194.8 L 77,196.8"/>
+</Canvas>
 </Canvas>
 </Canvas>
 <Canvas x:Name="LegLeft">
@@ -46,10 +52,14 @@
 <Canvas.RenderTransform><RotateTransform CenterX="52" CenterY="166" Angle="0"/></Canvas.RenderTransform>
 <Path Stroke="#0d0907" StrokeThickness="10.4" StrokeStartLineCap="Flat" StrokeEndLineCap="Round" Data="M 52,170 L 52,190"/>
 <Path Stroke="#e88e5d" StrokeThickness="8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 52,166 L 52,190"/>
+<Canvas x:Name="AnkleLeft">
+<Canvas.RenderTransform><RotateTransform CenterX="52" CenterY="190" Angle="0"/></Canvas.RenderTransform>
 <Path Fill="#e88e5d" Stroke="#0d0907" StrokeThickness="1.3" StrokeLineJoin="Round" Data="M 47.5,189 C 46,195 47,197.5 51,197.5 L 63,197.5 C 67,197.5 67,193 63,192.5 C 59,192 57,190 56,187 Z"/>
 <Path Stroke="#0d0907" StrokeThickness="0.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 61,194.5 L 61,197 M 64,194.8 L 64,196.8"/>
 </Canvas>
 </Canvas>
+</Canvas>
+<Canvas x:Name="UpperBody">
 <Path Fill="#c0693e" Stroke="#0d0907" StrokeThickness="1.3" StrokeLineJoin="Round" Data="M 54,84 L 64,85 L 65,95 L 53,95 Z"/>
 <Path Fill="#e88e5d" Stroke="#0d0907" StrokeThickness="1.3" StrokeLineJoin="Round" Data="M 52,91 C 43,92 39,97 41,104 C 43,111 45,116 43,125 L 73,125 C 72,117 74,111 76,105 C 78,97 73,92 65,91 C 62,94 56,94 52,91 Z"/>
 <Path Stroke="#c0693e" StrokeThickness="1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 51,106 C 54,109 58,109 60,106 M 64,106 C 66,108 69,108 71,106"/>
@@ -369,6 +379,8 @@
 <Ellipse Canvas.Left="40.0" Canvas.Top="128.4" Width="9.2" Height="9.2" Fill="#e88e5d" Stroke="#0d0907" StrokeThickness="1.2"/>
 <Path Stroke="#0d0907" StrokeThickness="5.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 40.4,127 L 47.6,127"/>
 <Path Stroke="#f5a92b" StrokeThickness="3.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 40.4,127 L 47.6,127"/>
+</Canvas>
+</Canvas>
 </Canvas>
 </Canvas>
 </Canvas>

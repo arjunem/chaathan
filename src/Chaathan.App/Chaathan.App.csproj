@@ -9,7 +9,7 @@
     <RootNamespace>Chaathan.App</RootNamespace>
     <AssemblyName>Chaathan</AssemblyName>
     <ApplicationIcon>Assets\chaathan.ico</ApplicationIcon>
-    <Version>0.1.0</Version>
+    <Version>0.5.1</Version>
     <!-- Our own Main, so Velopack runs before WPF starts. -->
     <StartupObject>Chaathan.App.Program</StartupObject>
   </PropertyGroup>
@@ -31,5 +31,14 @@
     <None Remove="Characters\**" />
     <Content Include="Characters\**\*.xaml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- Empty the output's Characters folder before copying, so it only ever holds the repo's
+       characters and not ones that have since been removed or renamed. -->
+  <Target Name="RemoveStaleCharacters" BeforeTargets="CopyFilesToOutputDirectory">
+    <ItemGroup>
+      <_OldCharacter Include="$(OutDir)Characters\**\*.xaml" />
+    </ItemGroup>
+    <Delete Files="@(_OldCharacter)" />
+  </Target>
 
 </Project>

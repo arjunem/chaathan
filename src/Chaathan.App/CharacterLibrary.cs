@@ -14,7 +14,7 @@ public sealed record CharacterInfo(string Name, string FilePath);
 public static class CharacterLibrary
 {
     public const string Suffix = ".Character.xaml";
-    public const string FallbackName = "Classic";
+    public const string FallbackName = AppSettings.DefaultCharacter;
 
     public static string BuiltInFolder => Path.Combine(AppContext.BaseDirectory, "Characters");
     public static string UserFolder => Path.Combine(SettingsStore.DefaultFolder, "Characters");

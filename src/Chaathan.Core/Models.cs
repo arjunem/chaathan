@@ -13,6 +13,9 @@ public enum ReminderOutcome { Done, NextTime, Missed }
 /// <summary>The screen edge Chaathan comes from.</summary>
 public enum ScreenSide { Left, Right }
 
+/// <summary>How big the character is drawn.</summary>
+public enum CharacterSize { Small, Medium, Large }
+
 /// <summary>A repeating reminder, e.g. "drink water every 45 minutes, 9 to 6, weekdays".</summary>
 public sealed class ReminderDefinition
 {
@@ -65,7 +68,8 @@ public sealed class ReminderDefinition
 public sealed class AppSettings
 {
     public int Version { get; set; } = 1;
-    public string Character { get; set; } = "Chaathan";
+    public const string DefaultCharacter = "Chaathan Fluid";
+    public string Character { get; set; } = DefaultCharacter;
     /// <summary>How long Chaathan waits for an answer before walking off.</summary>
     public int StaySeconds { get; set; } = 60;
     /// <summary>Which edge of the screen he comes from and goes back to.</summary>
@@ -74,6 +78,14 @@ public sealed class AppSettings
     public int StopPercent { get; set; } = 15;
     public const int MinStopPercent = 10;
     public const int MaxStopPercent = 20;
+    public CharacterSize Size { get; set; } = CharacterSize.Medium;
+    /// <summary>How much bigger or smaller than Medium a size is.</summary>
+    public static double ScaleFor(CharacterSize size) => size switch
+    {
+        CharacterSize.Small => 0.7,
+        CharacterSize.Large => 1.4,
+        _ => 1.0,
+    };
     public bool StartWithWindows { get; set; }
     public bool HasGreeted { get; set; }
     public List<ReminderDefinition> Reminders { get; set; } = [ReminderDefinition.Water()];

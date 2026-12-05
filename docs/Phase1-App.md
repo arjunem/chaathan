@@ -16,16 +16,14 @@ tests/Chaathan.Tests/   xUnit tests for the engine and settings
 
 ## First run
 
-1. Copy `prototype/Chaathan.Character.xaml` to `src/Chaathan.App/Characters/Chaathan.Character.xaml`.
-   (Without it the app uses the purple **Classic** placeholder.)
-2. In the repo folder:
+1. In the repo folder:
 
    ```
    dotnet test
    dotnet run --project src/Chaathan.App
    ```
 
-3. Chaathan says hello on the first start. After that, look for his face in the tray
+2. Chaathan says hello on the first start. After that, look for his face in the tray
    (near the clock; it may be under the ^ arrow). Double-click it to call him at any time.
 
 ## Installer
@@ -48,6 +46,7 @@ code-signed, so Windows SmartScreen may warn: **More info**, then **Run anyway**
 - **Water reminder** turns it on or off. **Remind me every** sets 30, 45, 60 or 90 minutes.
 - **Pause for 1 hour** / **Resume reminders**.
 - **Comes from** picks the left or right edge. **Stops at** sets how far in he comes: 10, 15 or 20%.
+- **Size** draws the character Small, Medium or Large, from the next appearance.
 - **Character** switches character. **Open my characters folder** is where you drop your own.
 - **Start with Windows** uses the per-user Run key, so no admin is needed.
 - **Open settings folder** opens `%AppData%\Chaathan` (`settings.json`, `log.txt`).
@@ -78,7 +77,8 @@ code-signed, so Windows SmartScreen may warn: **More info**, then **Run anyway**
 
 ## Characters
 
-Any `<Name>.Character.xaml` in `Characters\` next to the exe, or in `%AppData%\Chaathan\Characters\`,
+The app ships with **Chaathan Fluid** (the default) and **Chaathan_original**; the installer includes exactly the files in
+`src/Chaathan.App/Characters/`. Any `<Name>.Character.xaml` in `Characters\` next to the exe, or in `%AppData%\Chaathan\Characters\`,
 shows up in the Character menu. The root must be a sized `Canvas` with the feet on its bottom edge.
 Named parts are optional. Names ignore case, `-` and `_`.
 
@@ -89,10 +89,31 @@ Named parts are optional. Names ignore case, `-` and `_`.
 | Eyes | `Eyes`, `EyesBlink` (`EyesClosed`), `EyesHappy`, `EyesSleepy` |
 | Mouths | `MouthHappy` (`Mouth`), `MouthSurprised`, `MouthSmirk`, `MouthClosed`, `MouthOpenSmall`, `MouthLaugh`, `MouthThinking`, `MouthSad` |
 | Swing while walking | `LegLeft` (`LegL`), `LegRight` (`LegR`), `ArmLeft` (`ArmL`), `ArmRight` (`ArmR`), `Tail`, `Head` |
-| Fold while walking | `KneeLeft`, `KneeRight` (inside the legs), `ElbowLeft`, `ElbowRight` (inside the arms); each needs a `RotateTransform` |
+| Jointed walk | `KneeLeft`, `KneeRight` (inside the legs), `AnkleLeft`, `AnkleRight` (inside the knees), `ElbowLeft`, `ElbowRight` (inside the arms), `UpperBody`, `UpperBack` (everything above the legs); joints need a `RotateTransform` |
+
+A character with knees is posed frame by frame (`FluidWalker.cs`): its steps follow the ground
+covered, so the feet don't slide. Draw it facing right and centred in its canvas.
 
 A swinging part uses its own `RotateTransform` (its `CenterX`/`CenterY` is the pivot) if it has
 one. `Tag="0.35"` scales the swing.
+
+## A character's own words
+
+Put `<Name>.Voice.json` beside `<Name>.Character.xaml`. Every entry is optional:
+
+```json
+{
+  "ask": "Time for water?",
+  "yesButton": "Done",
+  "yesReply": "Yay!",
+  "skipButton": "Later",
+  "skipReply": "Hmph!",
+  "skipStyle": "Angry"
+}
+```
+
+`skipStyle` is `Sad` (default) or `Angry`; an angry character uses the `EyesAngry` and
+`MouthAngry` parts if it has them.
 
 ## Not in this version yet
 

@@ -195,7 +195,7 @@ public class SettingsStoreTests
             File.WriteAllText(store.FilePath, "{ not json");
 
             var loaded = store.Load();
-            Assert.Equal("Chaathan", loaded.Character);
+            Assert.Equal(AppSettings.DefaultCharacter, loaded.Character);
             Assert.True(File.Exists(Path.Combine(folder, "settings.broken.json")));
         }
         finally

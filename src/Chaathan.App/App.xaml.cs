@@ -38,6 +38,7 @@ public partial class App : Application
     private MenuItem _sideItem = null!;
     private MenuItem _stopItem = null!;
     private MenuItem _characterItem = null!;
+    private MenuItem _sizeItem = null!;
     private MenuItem _startupItem = null!;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -58,6 +59,14 @@ public partial class App : Application
         _settings.EnsureWater();
         _settings.StartWithWindows = StartupRegistration.IsEnabled();
         _engine = new ReminderEngine(_settings.Reminders);
+
+        // A saved character that no longer exists (removed in an update) moves to the default.
+        if (CharacterLibrary.Find(_settings.Character) is null)
+        {
+            Log($"Character '{_settings.Character}' is gone; switching to '{AppSettings.DefaultCharacter}'.");
+            _settings.Character = AppSettings.DefaultCharacter;
+            Save();
+        }
 
         _companion = new CompanionWindow();
         LoadCharacter(_settings.Character);
@@ -129,7 +138,7 @@ public partial class App : Application
             {
                 var a = _queue.Dequeue();
                 var outcome = await _companion.PresentAsync(a, _settings.StaySeconds,
-                    _settings.ComeFrom, _settings.StopPercent);
+                    _settings.ComeFrom, _settings.StopPercent, _settings.Size);
                 // Either answer leaves the schedule alone: he is next due one interval on.
                 if (a.Reminder is { } r)
                     Log($"{r.Title}: {outcome}");
@@ -159,7 +168,7 @@ public partial class App : Application
             }
             try
             {
-                _companion.SetCharacter(CharacterLibrary.Load(info));
+                _companion.SetCharacter(CharacterLibrary.Load(info), LoadVoice(info));
                 if (!candidate.Equals(name, StringComparison.OrdinalIgnoreCase))
                     Log($"Using '{candidate}' instead of '{name}'.");
                 return;
@@ -171,6 +180,20 @@ public partial class App : Application
         }
         MessageBox.Show("No character could be loaded. Check the Characters folder next to Chaathan.exe.",
             "Chaathan", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    /// <summary>The character's own lines; a broken voice file only costs the lines.</summary>
+    private static CharacterVoice LoadVoice(CharacterInfo info)
+    {
+        try
+        {
+            return CharacterVoice.LoadFor(info.FilePath);
+        }
+        catch (Exception ex)
+        {
+            Log($"Could not read the voice file for '{info.Name}': {ex.Message}");
+            return new CharacterVoice();
+        }
     }
 
     // ---- tray menu ---------------------------------------------------------------------
@@ -249,6 +272,19 @@ public partial class App : Application
         _characterItem = new MenuItem { Header = "Character" };
         menu.Items.Add(_characterItem);
 
+        _sizeItem = new MenuItem { Header = "Size" };
+        foreach (var size in Enum.GetValues<CharacterSize>())
+        {
+            var choice = new MenuItem { Header = size.ToString(), Tag = size, IsCheckable = true };
+            choice.Click += (_, _) =>
+            {
+                _settings.Size = size;
+                Save();
+            };
+            _sizeItem.Items.Add(choice);
+        }
+        menu.Items.Add(_sizeItem);
+
         _startupItem = new MenuItem { Header = "Start with Windows", IsCheckable = true };
         _startupItem.Click += (_, _) =>
         {
@@ -291,6 +327,9 @@ public partial class App : Application
             choice.IsChecked = (ScreenSide)choice.Tag == _settings.ComeFrom;
         foreach (MenuItem choice in _stopItem.Items)
             choice.IsChecked = (int)choice.Tag == _settings.StopPercent;
+
+        foreach (MenuItem choice in _sizeItem.Items)
+            choice.IsChecked = (CharacterSize)choice.Tag == _settings.Size;
 
         _characterItem.Items.Clear();
         foreach (var c in CharacterLibrary.Discover())

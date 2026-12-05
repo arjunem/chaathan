@@ -14,7 +14,7 @@
         </Grid.RenderTransform>
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
-            <RowDefinition Height="180" />
+            <RowDefinition x:Name="CharacterRow" Height="180" />
         </Grid.RowDefinitions>
 
         <!-- Speech bubble. Transparent pixels around it let clicks through to the desktop. -->
@@ -54,7 +54,10 @@
         <Canvas x:Name="Burst" Width="300" Height="180" HorizontalAlignment="Left" VerticalAlignment="Bottom"
                 Opacity="0" IsHitTestVisible="False">
             <Canvas.RenderTransform>
-                <TranslateTransform x:Name="BurstSlide" />
+                <TransformGroup>
+                    <ScaleTransform x:Name="BurstSize" CenterX="150" CenterY="180" />
+                    <TranslateTransform x:Name="BurstSlide" />
+                </TransformGroup>
             </Canvas.RenderTransform>
             <Canvas Canvas.Left="150" Canvas.Top="100">
                 <Canvas.RenderTransform>

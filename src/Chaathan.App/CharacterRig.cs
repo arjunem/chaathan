@@ -11,12 +11,12 @@ namespace Chaathan.App;
 /// </summary>
 public sealed class CharacterRig
 {
-    private static readonly string[] EyeParts = ["Eyes", "EyesBlink", "EyesHappy", "EyesSleepy"];
+    private static readonly string[] EyeParts = ["Eyes", "EyesBlink", "EyesHappy", "EyesSleepy", "EyesAngry"];
 
     private static readonly string[] MouthParts =
     [
         "MouthHappy", "MouthSurprised", "MouthSmirk", "MouthClosed",
-        "MouthOpenSmall", "MouthLaugh", "MouthThinking", "MouthSad",
+        "MouthOpenSmall", "MouthLaugh", "MouthThinking", "MouthSad", "MouthAngry",
     ];
 
     private static readonly string[] PoseParts = ["PoseRun", "PoseMeditate", "PosePeek", "PoseRest"];
@@ -56,6 +56,10 @@ public sealed class CharacterRig
         ElbowRight = Get("ElbowRight");
         KneeLeft = Get("KneeLeft");
         KneeRight = Get("KneeRight");
+        AnkleLeft = Get("AnkleLeft");
+        AnkleRight = Get("AnkleRight");
+        UpperBody = Get("UpperBody");
+        UpperBack = Get("UpperBack");
     }
 
     public FrameworkElement Root { get; }
@@ -69,6 +73,10 @@ public sealed class CharacterRig
     public FrameworkElement? ElbowRight { get; }
     public FrameworkElement? KneeLeft { get; }
     public FrameworkElement? KneeRight { get; }
+    public FrameworkElement? AnkleLeft { get; }
+    public FrameworkElement? AnkleRight { get; }
+    public FrameworkElement? UpperBody { get; }
+    public FrameworkElement? UpperBack { get; }
 
     /// <summary>A part's Tag can scale how far it swings (1 = normal), as in the prototype.</summary>
     public static double SwingAmount(FrameworkElement part) =>
@@ -143,6 +151,13 @@ public sealed class CharacterRig
             Mood.Sleepy => "EyesSleepy",
             _ => "Eyes",
         });
+    }
+
+    /// <summary>A cross face. Characters without one drawn look sad instead.</summary>
+    public void ShowAngry()
+    {
+        SetMouth(Get("MouthAngry") is not null ? "MouthAngry" : "MouthSad");
+        SetEyes("EyesAngry");
     }
 
     public void ResetFace()
