@@ -45,6 +45,7 @@ public partial class CompanionWindow : Window
     private readonly ScaleTransform _facing = new(); // ScaleX -1 mirrors him
     private readonly List<Swinger> _swingers = [];
     private Swinger? _head;
+    private readonly List<Bender> _benders = [];
     private CharacterRig? _rig;
     private TaskCompletionSource<ReminderOutcome>? _answer;
 
@@ -67,10 +68,18 @@ public partial class CompanionWindow : Window
         _rig.ResetFace();
         _swingers.Clear();
         _head = null;
+        _benders.Clear();
         AddSwinger(_rig.LegLeft, 18);
         AddSwinger(_rig.LegRight, -18); // opposite phase to the left leg
         AddSwinger(_rig.Tail, 10);
         _head = AddSwinger(_rig.Head, 4);
+        AddSwinger(_rig.ArmLeft, -24); // each arm swings against the leg on its side
+        AddSwinger(_rig.ArmRight, 24);
+        // A knee folds while its leg comes forward; an elbow folds as its hand comes forward.
+        AddBender(_rig.KneeLeft, 42, secondStep: false, folds: true);
+        AddBender(_rig.KneeRight, 42, secondStep: true, folds: true);
+        AddBender(_rig.ElbowLeft, -28, secondStep: false, folds: false);
+        AddBender(_rig.ElbowRight, -28, secondStep: true, folds: false);
     }
 
     /// <summary>Runs one full appearance and returns what the user did.</summary>
@@ -270,6 +279,43 @@ public partial class CompanionWindow : Window
     /// <summary>One part that rocks back and forth while walking.</summary>
     private sealed record Swinger(RotateTransform Rotate, double Angle, double Rest);
 
+    /// <summary>A knee or elbow: folds one way from rest, in time with the steps.</summary>
+    private sealed record Bender(RotateTransform Rotate, double Angle, double Rest, bool SecondStep, bool Folds);
+
+    private void AddBender(FrameworkElement? part, double degrees, bool secondStep, bool folds)
+    {
+        if (part?.RenderTransform is not RotateTransform existing) return; // needs its own pivot
+        var rotate = existing.IsFrozen ? existing.Clone() : existing;
+        part.RenderTransform = rotate;
+        _benders.Add(new Bender(rotate, degrees * CharacterRig.SwingAmount(part), rotate.Angle, secondStep, folds));
+    }
+
+    private static AnimationTimeline Bending(Bender b, TimeSpan step, double swing)
+    {
+        var bent = b.Rest + b.Angle * swing;
+        if (!b.Folds) // elbow: eases in and out once per stride
+            return new DoubleAnimation(b.Rest, bent, step)
+            {
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+                BeginTime = b.SecondStep ? -step * 1.5 : -step / 2,
+            };
+
+        // Knee: straight while the foot is on the ground, folded half way through its swing.
+        var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
+        var knee = new DoubleAnimationUsingKeyFrames
+        {
+            RepeatBehavior = RepeatBehavior.Forever,
+            BeginTime = b.SecondStep ? step / 2 : -step / 2,
+        };
+        knee.KeyFrames.Add(new LinearDoubleKeyFrame(b.Rest, TimeSpan.Zero));
+        knee.KeyFrames.Add(new LinearDoubleKeyFrame(b.Rest, step));
+        knee.KeyFrames.Add(new EasingDoubleKeyFrame(bent, step * 1.5, ease));
+        knee.KeyFrames.Add(new EasingDoubleKeyFrame(b.Rest, step * 2, ease));
+        return knee;
+    }
+
     private void StartWalking(Gait gait)
     {
         var step = TimeSpan.FromMilliseconds(gait.StepMs);
@@ -293,6 +339,8 @@ public partial class CompanionWindow : Window
             };
             s.Rotate.BeginAnimation(RotateTransform.AngleProperty, swing);
         }
+        foreach (var b in _benders)
+            b.Rotate.BeginAnimation(RotateTransform.AngleProperty, Bending(b, step, gait.Swing));
     }
 
     /// <summary>Lets the bounce and limbs settle back gently.</summary>
@@ -303,6 +351,9 @@ public partial class CompanionWindow : Window
         foreach (var s in _swingers)
             s.Rotate.BeginAnimation(RotateTransform.AngleProperty,
                 new DoubleAnimation(s.Rest, settle) { FillBehavior = FillBehavior.Stop });
+        foreach (var b in _benders)
+            b.Rotate.BeginAnimation(RotateTransform.AngleProperty,
+                new DoubleAnimation(b.Rest, settle) { FillBehavior = FillBehavior.Stop });
     }
 
     /// <summary>Drops every movement and effect at once, ready for the next appearance.</summary>
@@ -311,6 +362,8 @@ public partial class CompanionWindow : Window
         _bob.BeginAnimation(TranslateTransform.YProperty, null);
         foreach (var s in _swingers)
             s.Rotate.BeginAnimation(RotateTransform.AngleProperty, null);
+        foreach (var b in _benders)
+            b.Rotate.BeginAnimation(RotateTransform.AngleProperty, null);
         Burst.BeginAnimation(OpacityProperty, null);
         BurstScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         BurstScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);

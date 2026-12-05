@@ -88,7 +88,8 @@ Named parts are optional. Names ignore case, `-` and `_`.
 | Poses | `PoseRun`, `PoseMeditate`, `PosePeek`, `PoseRest` |
 | Eyes | `Eyes`, `EyesBlink` (`EyesClosed`), `EyesHappy`, `EyesSleepy` |
 | Mouths | `MouthHappy` (`Mouth`), `MouthSurprised`, `MouthSmirk`, `MouthClosed`, `MouthOpenSmall`, `MouthLaugh`, `MouthThinking`, `MouthSad` |
-| Swing while walking | `LegLeft` (`LegL`), `LegRight` (`LegR`), `Tail`, `Head` |
+| Swing while walking | `LegLeft` (`LegL`), `LegRight` (`LegR`), `ArmLeft` (`ArmL`), `ArmRight` (`ArmR`), `Tail`, `Head` |
+| Fold while walking | `KneeLeft`, `KneeRight` (inside the legs), `ElbowLeft`, `ElbowRight` (inside the arms); each needs a `RotateTransform` |
 
 A swinging part uses its own `RotateTransform` (its `CenterX`/`CenterY` is the pivot) if it has
 one. `Tag="0.35"` scales the swing.

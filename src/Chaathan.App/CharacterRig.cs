@@ -50,6 +50,12 @@ public sealed class CharacterRig
         LegRight = Get("LegRight");
         Tail = Get("Tail");
         Head = Get("Head");
+        ArmLeft = Get("ArmLeft");
+        ArmRight = Get("ArmRight");
+        ElbowLeft = Get("ElbowLeft");
+        ElbowRight = Get("ElbowRight");
+        KneeLeft = Get("KneeLeft");
+        KneeRight = Get("KneeRight");
     }
 
     public FrameworkElement Root { get; }
@@ -57,6 +63,12 @@ public sealed class CharacterRig
     public FrameworkElement? LegRight { get; }
     public FrameworkElement? Tail { get; }
     public FrameworkElement? Head { get; }
+    public FrameworkElement? ArmLeft { get; }
+    public FrameworkElement? ArmRight { get; }
+    public FrameworkElement? ElbowLeft { get; }
+    public FrameworkElement? ElbowRight { get; }
+    public FrameworkElement? KneeLeft { get; }
+    public FrameworkElement? KneeRight { get; }
 
     /// <summary>A part's Tag can scale how far it swings (1 = normal), as in the prototype.</summary>
     public static double SwingAmount(FrameworkElement part) =>
