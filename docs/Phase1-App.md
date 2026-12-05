@@ -28,6 +28,19 @@ tests/Chaathan.Tests/   xUnit tests for the engine and settings
 3. Chaathan says hello on the first start. After that, look for his face in the tray
    (near the clock; it may be under the ^ arrow). Double-click it to call him at any time.
 
+## Installer
+
+```
+pwsh scripts/make-installer.ps1
+```
+
+This runs the tests and writes `releases\Chaathan-win-Setup.exe` (Velopack, x64, includes .NET).
+It installs per user into `%LocalAppData%\Chaathan` with Desktop and Start menu shortcuts, so no
+admin is needed. Uninstall from Windows Settings > Apps. Settings in `%AppData%\Chaathan` are kept.
+
+Raise `<Version>` in `Chaathan.App.csproj` for each new release. The installer is not
+code-signed, so Windows SmartScreen may warn: **More info**, then **Run anyway**.
+
 ## Tray menu (right-click)
 
 - **Next: Water at 10:45** shows when he will come next.
@@ -81,7 +94,7 @@ one. `Tag="0.35"` scales the swing.
 
 ## Not in this version yet
 
-- Velopack installer and auto-update (Phase 1 plan item; next step)
+- Auto-update (needs a place to host releases)
 - Thulli the water droplet character
 - Settings window (edit hours and days without touching settings.json)
 - Hiding during full-screen apps
