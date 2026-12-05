@@ -43,6 +43,7 @@ public partial class CompanionWindow : Window
         ["Adipoli! See you in a bit.", "Kollam! Nice one.", "Shabash! Keep it up."];
 
     private readonly Random _random = new();
+    private readonly CompanionSound _sound = new();
     private readonly DispatcherTimer _blinkTimer = new();
     private readonly TranslateTransform _bob = new();
     private readonly ScaleTransform _facing = new(); // ScaleX -1 mirrors him
@@ -69,9 +70,17 @@ public partial class CompanionWindow : Window
 
     public bool IsPresenting { get; private set; }
 
-    public void SetCharacter(FrameworkElement root, CharacterVoice? voice = null)
+    public bool SoundOn
+    {
+        get => _sound.Enabled;
+        set => _sound.Enabled = value;
+    }
+
+    /// <param name="characterFile">Where the character came from, to find its recordings.</param>
+    public void SetCharacter(FrameworkElement root, CharacterVoice? voice = null, string? characterFile = null)
     {
         _voice = voice ?? new CharacterVoice();
+        _sound.UseCharacter(characterFile, _voice.SkipStyle);
         CharacterHost.Content = root;
         _rig = new CharacterRig(root);
         _rig.ShowPose("stand");
@@ -127,7 +136,9 @@ public partial class CompanionWindow : Window
 
             _answer = new TaskCompletionSource<ReminderOutcome>(); // clicks count while he talks
             ShowBubble(a.AsksToDrink ? _voice.Ask ?? a.Message : a.Message, a.AsksToDrink);
-            await TalkAsync(TimeSpan.FromSeconds(2.4), _answer.Task);
+            // A greeting isn't the water question, so it gets the effect, not the recorded question.
+            var asked = _sound.PlayAsync(SoundCue.Ask, ownWords: a.AsksToDrink);
+            await TalkAsync(TimeSpan.FromSeconds(2.4), asked, _answer.Task);
             _rig?.ApplyMood(a.Mood);
 
             var timeout = Task.Delay(TimeSpan.FromSeconds(Math.Max(5, staySeconds)));
@@ -461,12 +472,13 @@ public partial class CompanionWindow : Window
 
     // ---- talking and reacting ------------------------------------------------------------
 
-    private async Task TalkAsync(TimeSpan duration, Task interrupted)
+    /// <summary>Moves his mouth for at least this long, and for as long as a recording lasts.</summary>
+    private async Task TalkAsync(TimeSpan duration, Task speech, Task interrupted)
     {
         if (_rig is null) return;
         var end = DateTime.UtcNow + duration;
         var open = false;
-        while (DateTime.UtcNow < end && !interrupted.IsCompleted)
+        while ((DateTime.UtcNow < end || !speech.IsCompleted) && !interrupted.IsCompleted)
         {
             open = !open;
             _rig.SetMouth(open ? "MouthOpenSmall" : "MouthClosed");
@@ -482,6 +494,7 @@ public partial class CompanionWindow : Window
             : "Hehe!";
         _rig?.ShowPose("stand");
         _rig?.ApplyMood(Mood.Laugh);
+        var said = _sound.PlayAsync(SoundCue.Yes, ownWords: a.AsksToDrink);
 
         var hop = new DoubleAnimation(0, -28, TimeSpan.FromMilliseconds(190))
         {
@@ -497,9 +510,10 @@ public partial class CompanionWindow : Window
             _walker.CrouchTarget = 0;
         }
         await RunAsync(_bob, TranslateTransform.YProperty, hop);
-        await Task.Delay(600);
+        await Task.WhenAll(Task.Delay(600), said);
 
         HideBubble();
+        _ = _sound.PlayAsync(SoundCue.Shazam);
         FlashBurst(plan.StandX);
         await Task.Delay(220);
 
@@ -550,7 +564,7 @@ public partial class CompanionWindow : Window
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
             });
         if (_walker is not null) _walker.SlumpTarget = 1;
-        await Task.Delay(1800);
+        await Task.WhenAll(Task.Delay(1800), _sound.PlayAsync(SoundCue.Skip));
 
         HideBubble();
         await TurnAsync(side, 800);
@@ -563,6 +577,7 @@ public partial class CompanionWindow : Window
         MessageText.Text = _voice.SkipReply ?? "Hmph!";
         _rig?.ShowPose("stand");
         _rig?.ShowAngry();
+        var said = _sound.PlayAsync(SoundCue.Skip);
 
         var stomp = new DoubleAnimation(0, -11, TimeSpan.FromMilliseconds(130))
         {
@@ -572,7 +587,7 @@ public partial class CompanionWindow : Window
             FillBehavior = FillBehavior.Stop,
         };
         await RunAsync(_bob, TranslateTransform.YProperty, stomp);
-        await Task.Delay(1900);
+        await Task.WhenAll(Task.Delay(1900), said);
 
         HideBubble();
         await TurnAsync(side, 320);

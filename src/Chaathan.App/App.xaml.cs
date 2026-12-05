@@ -39,6 +39,7 @@ public partial class App : Application
     private MenuItem _stopItem = null!;
     private MenuItem _characterItem = null!;
     private MenuItem _sizeItem = null!;
+    private MenuItem _soundItem = null!;
     private MenuItem _startupItem = null!;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -68,7 +69,7 @@ public partial class App : Application
             Save();
         }
 
-        _companion = new CompanionWindow();
+        _companion = new CompanionWindow { SoundOn = _settings.Sound };
         LoadCharacter(_settings.Character);
 
         _tray = new TaskbarIcon
@@ -168,7 +169,7 @@ public partial class App : Application
             }
             try
             {
-                _companion.SetCharacter(CharacterLibrary.Load(info), LoadVoice(info));
+                _companion.SetCharacter(CharacterLibrary.Load(info), LoadVoice(info), info.FilePath);
                 if (!candidate.Equals(name, StringComparison.OrdinalIgnoreCase))
                     Log($"Using '{candidate}' instead of '{name}'.");
                 return;
@@ -285,6 +286,14 @@ public partial class App : Application
         }
         menu.Items.Add(_sizeItem);
 
+        _soundItem = new MenuItem { Header = "Sound", IsCheckable = true };
+        _soundItem.Click += (_, _) =>
+        {
+            _settings.Sound = _companion.SoundOn = _soundItem.IsChecked;
+            Save();
+        };
+        menu.Items.Add(_soundItem);
+
         _startupItem = new MenuItem { Header = "Start with Windows", IsCheckable = true };
         _startupItem.Click += (_, _) =>
         {
@@ -323,6 +332,7 @@ public partial class App : Application
             choice.IsChecked = (int)choice.Tag == water.IntervalMinutes;
         _pauseItem.Header = _engine.IsPaused ? "Resume reminders" : "Pause for 1 hour";
         _startupItem.IsChecked = StartupRegistration.IsEnabled();
+        _soundItem.IsChecked = _settings.Sound;
         foreach (MenuItem choice in _sideItem.Items)
             choice.IsChecked = (ScreenSide)choice.Tag == _settings.ComeFrom;
         foreach (MenuItem choice in _stopItem.Items)

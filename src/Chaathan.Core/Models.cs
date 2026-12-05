@@ -86,6 +86,8 @@ public sealed class AppSettings
         CharacterSize.Large => 1.4,
         _ => 1.0,
     };
+    /// <summary>Sound effects and the character's recordings.</summary>
+    public bool Sound { get; set; } = true;
     public bool StartWithWindows { get; set; }
     public bool HasGreeted { get; set; }
     public List<ReminderDefinition> Reminders { get; set; } = [ReminderDefinition.Water()];

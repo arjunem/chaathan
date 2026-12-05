@@ -47,6 +47,7 @@ code-signed, so Windows SmartScreen may warn: **More info**, then **Run anyway**
 - **Pause for 1 hour** / **Resume reminders**.
 - **Comes from** picks the left or right edge. **Stops at** sets how far in he comes: 10, 15 or 20%.
 - **Size** draws the character Small, Medium or Large, from the next appearance.
+- **Sound** turns the sound effects and recordings on or off.
 - **Character** switches character. **Open my characters folder** is where you drop your own.
 - **Start with Windows** uses the per-user Run key, so no admin is needed.
 - **Open settings folder** opens `%AppData%\Chaathan` (`settings.json`, `log.txt`).
@@ -114,6 +115,24 @@ Put `<Name>.Voice.json` beside `<Name>.Character.xaml`. Every entry is optional:
 
 `skipStyle` is `Sad` (default) or `Angry`; an angry character uses the `EyesAngry` and
 `MouthAngry` parts if it has them.
+
+## Sound
+
+Built-in effects (made in code, `Sounds.cs`) play when the question appears, on "yes", with the
+Shazam flash, and on "skip" (sad or huffy, following `skipStyle`).
+
+A character can use recordings instead. Put them beside its `.Character.xaml`, as `.mp3`, `.wav`,
+`.m4a` or `.wma`:
+
+| File | Plays instead of the effect |
+| --- | --- |
+| `<Name>.Ask.mp3` | when it asks about water (not for greetings) |
+| `<Name>.Yes.mp3` | on "yes" |
+| `<Name>.Shazam.mp3` | with the flash |
+| `<Name>.Skip.mp3` | on "skip", or when nobody answers |
+
+Its mouth keeps moving while the question plays, and it waits (up to 8 seconds) for a reply to
+finish before leaving. A new recording is used the next time that moment comes.
 
 ## Not in this version yet
 

@@ -32,14 +32,17 @@ public sealed class CharacterVoice
         Converters = { new JsonStringEnumConverter() },
     };
 
+    /// <summary>A character file's path without ".Character.xaml", for the files that go with it.</summary>
+    public static string StemOf(string characterFile) =>
+        characterFile.EndsWith(CharacterSuffix, StringComparison.OrdinalIgnoreCase)
+            ? characterFile[..^CharacterSuffix.Length]
+            : characterFile;
+
     /// <summary>The voice for a character file; the standard one if it has no voice file.
     /// Throws <see cref="JsonException"/> when the file can't be understood.</summary>
     public static CharacterVoice LoadFor(string characterFile)
     {
-        var stem = characterFile.EndsWith(CharacterSuffix, StringComparison.OrdinalIgnoreCase)
-            ? characterFile[..^CharacterSuffix.Length]
-            : characterFile;
-        var path = stem + Suffix;
+        var path = StemOf(characterFile) + Suffix;
         return File.Exists(path)
             ? JsonSerializer.Deserialize<CharacterVoice>(File.ReadAllText(path), Options) ?? new()
             : new();
