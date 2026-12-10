@@ -16,6 +16,6 @@ dotnet publish $project -c Release -r win-x64 --self-contained -o $publish
 
 dotnet vpk pack --packId Chaathan --packTitle Chaathan --packVersion $version `
     --packDir $publish --mainExe Chaathan.exe --icon src/Chaathan.App/Assets/chaathan.ico `
-    --runtime win-x64 --outputDir releases
+    --runtime win-x64 --outputDir releases --delta None
 
 Write-Host "Installer: $(Resolve-Path releases/Chaathan-win-Setup.exe)"
