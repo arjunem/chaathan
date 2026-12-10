@@ -19,6 +19,8 @@ public partial class App : Application
 
     private static readonly int[] StopChoices = [10, 15, 20];
 
+    private static readonly int[] BatteryChoices = [0, 60, 70, 80, 90, 95];
+
     private readonly Queue<Appearance> _queue = new();
     private readonly Random _random = new();
     private Mutex? _singleInstance;
@@ -30,6 +32,10 @@ public partial class App : Application
     private VitalsWindow? _vitals;
     private DispatcherTimer? _tick;
     private bool _draining;
+    private BluetoothWindow? _bluetooth;
+    private readonly BatteryAlerts _batteryAlerts = new();
+    private DispatcherTimer? _batteryTick;
+    private bool _checkingBattery;
 
     // Menu items whose text or ticks change.
     private MenuItem _nextItem = null!;
@@ -43,6 +49,7 @@ public partial class App : Application
     private MenuItem _soundItem = null!;
     private MenuItem _themeItem = null!;
     private MenuItem _vitalsItem = null!;
+    private MenuItem _batteryItem = null!;
     private MenuItem _startupItem = null!;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -89,6 +96,11 @@ public partial class App : Application
         _tick.Tick += (_, _) => CheckReminders();
         _tick.Start();
 
+        _batteryTick = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        _batteryTick.Tick += async (_, _) => await CheckBatteriesAsync();
+        _batteryTick.Start();
+        _ = CheckBatteriesAsync();
+
         if (_settings.ShowVitals) ShowVitals(true);
 
         if (!_settings.HasGreeted)
@@ -106,6 +118,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _tick?.Stop();
+        _batteryTick?.Stop();
         _tray?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);
@@ -158,6 +171,50 @@ public partial class App : Application
         finally
         {
             _draining = false;
+        }
+    }
+
+    // ---- bluetooth ---------------------------------------------------------------------
+
+    private void ShowBluetooth()
+    {
+        if (_bluetooth is null)
+        {
+            _bluetooth = new BluetoothWindow(_settings);
+            _bluetooth.Closed += (_, _) => _bluetooth = null;
+        }
+        _bluetooth.Show();
+        _bluetooth.WindowState = WindowState.Normal;
+        _bluetooth.Activate();
+    }
+
+    /// <summary>Sends a Windows notification, and Chaathan to say it, for each connected
+    /// device whose battery has gone above the limit.</summary>
+    private async Task CheckBatteriesAsync()
+    {
+        if (_checkingBattery || _settings.BatteryAlertPercent <= 0) return;
+        _checkingBattery = true;
+        try
+        {
+            var devices = await Task.Run(BluetoothReader.Read);
+            // The limit may have changed while reading, so take it now.
+            var limit = _settings.BatteryAlertPercent;
+            foreach (var d in _batteryAlerts.Check(devices, limit))
+            {
+                var message = $"{d.Name} battery is at {d.BatteryPercent}%, above your {limit}% limit.";
+                Log(message);
+                _tray?.ShowNotification("Chaathan: battery alert", message);
+                if (!_engine.IsPaused)
+                    Enqueue(new Appearance(message, Mood.Surprised, Pose.Walk, AsksToDrink: false));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("Battery check failed: " + ex.Message);
+        }
+        finally
+        {
+            _checkingBattery = false;
         }
     }
 
@@ -275,6 +332,29 @@ public partial class App : Application
             Save();
         };
         menu.Items.Add(_vitalsItem);
+
+        menu.Items.Add(Item("Bluetooth devices...", ShowBluetooth));
+
+        _batteryItem = new MenuItem { Header = "Battery alert" };
+        foreach (var percent in BatteryChoices)
+        {
+            var choice = new MenuItem
+            {
+                Header = percent == 0 ? "Off" : $"Above {percent}%",
+                Tag = percent,
+                IsCheckable = true,
+            };
+            choice.Click += (_, _) =>
+            {
+                _settings.BatteryAlertPercent = percent;
+                _batteryAlerts.Reset();
+                _bluetooth?.ShowAlertSetting();
+                Save();
+                _ = CheckBatteriesAsync();
+            };
+            _batteryItem.Items.Add(choice);
+        }
+        menu.Items.Add(_batteryItem);
 
         _waterItem = new MenuItem { Header = "Water reminder", IsCheckable = true };
         _waterItem.Click += (_, _) =>
@@ -414,6 +494,8 @@ public partial class App : Application
         _startupItem.IsChecked = StartupRegistration.IsEnabled();
         _soundItem.IsChecked = _settings.Sound;
         _vitalsItem.IsChecked = _settings.ShowVitals;
+        foreach (MenuItem choice in _batteryItem.Items)
+            choice.IsChecked = (int)choice.Tag == _settings.BatteryAlertPercent;
         foreach (MenuItem choice in _sideItem.Items)
             choice.IsChecked = (ScreenSide)choice.Tag == _settings.ComeFrom;
         foreach (MenuItem choice in _stopItem.Items)

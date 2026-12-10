@@ -22,6 +22,8 @@ whether you have had some water.
 - Add your own characters, each with its own words and recorded voice.
 - Pause for an hour, or start with Windows.
 - A small vitals widget: CPU, RAM, process and thread counts with their peaks, and the top apps.
+- Lists connected Bluetooth devices with their battery level, and can notify you when a battery
+  goes above a limit you pick (**Battery alert** in the tray menu).
 - Lives in the tray and never steals keyboard focus from your work.
 
 ## Install

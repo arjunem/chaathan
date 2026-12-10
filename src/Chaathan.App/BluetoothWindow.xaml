@@ -1,0 +1,23 @@
+<Window x:Class="Chaathan.App.BluetoothWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Bluetooth devices" Icon="pack://application:,,,/Assets/chaathan.ico"
+        Width="360" SizeToContent="Height" MaxHeight="520"
+        ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI" FontSize="12"
+        Background="{DynamicResource BubbleFill}" TextElement.Foreground="{DynamicResource Ink}">
+    <DockPanel Margin="14,12">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <Button x:Name="RefreshButton" DockPanel.Dock="Right" Style="{StaticResource BubbleButton}"
+                    Content="Refresh" FontSize="12" Click="OnRefreshClick" />
+            <TextBlock x:Name="AlertText" Foreground="{DynamicResource FaintInk}" FontSize="11"
+                       TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock x:Name="StatusText" Text="Looking for devices..." TextWrapping="Wrap" />
+                <StackPanel x:Name="DeviceList" />
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>
