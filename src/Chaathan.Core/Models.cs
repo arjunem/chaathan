@@ -101,7 +101,7 @@ public sealed class AppSettings
     public VitalsMetric VitalsMetric { get; set; } = VitalsMetric.Memory;
     public double? VitalsRight { get; set; }
     public double? VitalsBottom { get; set; }
-    /// <summary>Notify when a connected Bluetooth device's battery is greater than this
+    /// <summary>Notify when a connected Bluetooth device's battery is less than this
     /// percent; 0 turns the alert off.</summary>
     public int BatteryAlertPercent { get; set; }
     public List<ReminderDefinition> Reminders { get; set; } = [ReminderDefinition.Water()];

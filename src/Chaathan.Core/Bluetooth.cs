@@ -52,14 +52,14 @@ public static partial class Bluetooth
 }
 
 /// <summary>
-/// Decides when to say a battery has gone above the limit: once each time it does, not on
-/// every reading. A device is reported again after it drops to the limit or reconnects.
+/// Decides when to say a battery has gone below the limit: once each time it does, not on
+/// every reading. A device is reported again after it charges back to the limit or reconnects.
 /// </summary>
 public sealed class BatteryAlerts
 {
     private readonly HashSet<string> _told = [];
 
-    /// <param name="threshold">Percent the battery must be greater than; 0 means alerts are off.</param>
+    /// <param name="threshold">Percent the battery must be less than; 0 means alerts are off.</param>
     /// <returns>The devices to notify about now.</returns>
     public IReadOnlyList<BluetoothDevice> Check(IReadOnlyList<BluetoothDevice> devices, int threshold)
     {
@@ -71,8 +71,8 @@ public sealed class BatteryAlerts
 
         var connected = devices.Where(d => d.Connected).ToList();
         _told.IntersectWith(connected.Select(d => d.Address));
-        _told.ExceptWith(connected.Where(d => d.BatteryPercent <= threshold).Select(d => d.Address));
-        return connected.Where(d => d.BatteryPercent > threshold && _told.Add(d.Address)).ToList();
+        _told.ExceptWith(connected.Where(d => d.BatteryPercent >= threshold).Select(d => d.Address));
+        return connected.Where(d => d.BatteryPercent < threshold && _told.Add(d.Address)).ToList();
     }
 
     /// <summary>Forgets what has been said, e.g. after the limit changed.</summary>

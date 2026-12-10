@@ -19,7 +19,7 @@ public partial class App : Application
 
     private static readonly int[] StopChoices = [10, 15, 20];
 
-    private static readonly int[] BatteryChoices = [0, 60, 70, 80, 90, 95];
+    private static readonly int[] BatteryChoices = [0, 10, 15, 20, 30, 50];
 
     private readonly Queue<Appearance> _queue = new();
     private readonly Random _random = new();
@@ -189,7 +189,7 @@ public partial class App : Application
     }
 
     /// <summary>Sends a Windows notification, and Chaathan to say it, for each connected
-    /// device whose battery has gone above the limit.</summary>
+    /// device whose battery has gone below the limit.</summary>
     private async Task CheckBatteriesAsync()
     {
         if (_checkingBattery || _settings.BatteryAlertPercent <= 0) return;
@@ -201,7 +201,7 @@ public partial class App : Application
             var limit = _settings.BatteryAlertPercent;
             foreach (var d in _batteryAlerts.Check(devices, limit))
             {
-                var message = $"{d.Name} battery is at {d.BatteryPercent}%, above your {limit}% limit.";
+                var message = $"{d.Name} battery is at {d.BatteryPercent}%, below your {limit}% limit.";
                 Log(message);
                 _tray?.ShowNotification("Chaathan: battery alert", message);
                 if (!_engine.IsPaused)
@@ -340,7 +340,7 @@ public partial class App : Application
         {
             var choice = new MenuItem
             {
-                Header = percent == 0 ? "Off" : $"Above {percent}%",
+                Header = percent == 0 ? "Off" : $"Below {percent}%",
                 Tag = percent,
                 IsCheckable = true,
             };

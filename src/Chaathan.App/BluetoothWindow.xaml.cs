@@ -32,7 +32,7 @@ public partial class BluetoothWindow : Window
     public void ShowAlertSetting()
     {
         AlertText.Text = _settings.BatteryAlertPercent > 0
-            ? $"Notifies when a battery is above {_settings.BatteryAlertPercent}%."
+            ? $"Notifies when a battery is below {_settings.BatteryAlertPercent}%."
             : "Battery alert is off. Turn it on from the tray menu.";
         if (_devices.Count > 0) Render();
     }
@@ -73,7 +73,7 @@ public partial class BluetoothWindow : Window
     private FrameworkElement Row(BluetoothDevice device)
     {
         var limit = _settings.BatteryAlertPercent;
-        var aboveLimit = limit > 0 && device.BatteryPercent > limit;
+        var belowLimit = limit > 0 && device.BatteryPercent < limit;
 
         var top = new DockPanel();
         var percent = new TextBlock
@@ -96,7 +96,7 @@ public partial class BluetoothWindow : Window
         var status = new TextBlock
         {
             Text = device.BatteryPercent is null ? "Connected  ·  battery not reported"
-                : aboveLimit ? $"Connected  ·  above {limit}%"
+                : belowLimit ? $"Connected  ·  low, below {limit}%"
                 : "Connected",
             FontSize = 11,
         };

@@ -42,25 +42,25 @@ public class BluetoothTests
     }
 
     [Fact]
-    public void An_alert_needs_a_battery_greater_than_the_limit()
+    public void An_alert_needs_a_battery_less_than_the_limit()
     {
         var alerts = new BatteryAlerts();
 
-        Assert.Empty(alerts.Check([D(80)], 80));
-        Assert.Single(alerts.Check([D(81)], 80));
+        Assert.Empty(alerts.Check([D(20)], 20));
+        Assert.Single(alerts.Check([D(19)], 20));
     }
 
     [Fact]
-    public void An_alert_is_sent_once_until_the_battery_drops_back()
+    public void An_alert_is_sent_once_until_the_battery_charges_back()
     {
         var alerts = new BatteryAlerts();
 
-        Assert.Single(alerts.Check([D(90)], 80));
-        Assert.Empty(alerts.Check([D(95)], 80));
-        Assert.Empty(alerts.Check([D(null)], 80));
-        Assert.Empty(alerts.Check([D(90)], 80));
-        Assert.Empty(alerts.Check([D(70)], 80));
-        Assert.Single(alerts.Check([D(90)], 80));
+        Assert.Single(alerts.Check([D(15)], 20));
+        Assert.Empty(alerts.Check([D(10)], 20));
+        Assert.Empty(alerts.Check([D(null)], 20));
+        Assert.Empty(alerts.Check([D(15)], 20));
+        Assert.Empty(alerts.Check([D(60)], 20));
+        Assert.Single(alerts.Check([D(15)], 20));
     }
 
     [Fact]
@@ -68,14 +68,14 @@ public class BluetoothTests
     {
         var alerts = new BatteryAlerts();
 
-        Assert.Single(alerts.Check([D(90)], 80));
-        Assert.Empty(alerts.Check([D(90, connected: false)], 80));
-        Assert.Single(alerts.Check([D(90)], 80));
+        Assert.Single(alerts.Check([D(15)], 20));
+        Assert.Empty(alerts.Check([D(15, connected: false)], 20));
+        Assert.Single(alerts.Check([D(15)], 20));
     }
 
     [Fact]
     public void No_alerts_when_turned_off()
     {
-        Assert.Empty(new BatteryAlerts().Check([D(100)], 0));
+        Assert.Empty(new BatteryAlerts().Check([D(1)], 0));
     }
 }
