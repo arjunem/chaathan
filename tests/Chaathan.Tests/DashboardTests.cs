@@ -282,6 +282,78 @@ public sealed class DashboardTests
         Assert.Equal(new CommandResult(CommandEffect.ShowWeek, WeekOffset: 52), Send(j, s, new { type = "week.show", offset = 999 }));
     }
 
+    [Fact]
+    public void Book_commands_add_log_pick_and_finish()
+    {
+        var j = new Journal();
+        var s = new DashboardSettings();
+        Assert.Equal(CommandEffect.Journal, Send(j, s, new { type = "book.add", title = "Deep Work", author = "Cal Newport", totalPages = 296, currentPage = 5, finishBy = "2026-12-31" }).Effect);
+        var deep = j.CurrentBook!;
+        Assert.Equal(new DateOnly(2026, 12, 31), deep.FinishBy);
+        Assert.Equal(CommandResult.Nothing, Send(j, s, new { type = "book.add", title = "X", finishBy = "31/12/2026" })); // not a date
+        Assert.Equal(CommandResult.Nothing, Send(j, s, new { type = "book.add", author = "No title" }));
+
+        Assert.Equal(CommandEffect.Journal, Send(j, s, new { type = "book.page", id = deep.Id.ToString(), page = 25 }).Effect);
+        Assert.Equal(20, j.ReadingPages(Today));
+
+        j.AddBook(new Change("pc1", Now.AddMinutes(-1)), "Sapiens", "", 443, 0, null);
+        j.PickBook(new Change("pc1", Now.AddMinutes(1)), j.Shelf.Single(b => b.Title == "Sapiens").Id);
+        Assert.Equal("Sapiens", j.CurrentBook!.Title);
+        Assert.Equal(CommandEffect.Journal, Send(j, s, new { type = "book.pick", id = deep.Id.ToString() }).Effect);
+        Assert.Equal(deep, j.CurrentBook);
+        Assert.Equal(CommandEffect.Journal, Send(j, s, new { type = "book.finish", id = deep.Id.ToString() }).Effect);
+        Assert.Equal("Sapiens", j.CurrentBook!.Title);
+        Assert.Equal(CommandResult.Nothing, Send(j, s, new { type = "book.pick", id = "not-a-guid" }));
+    }
+
+    [Fact]
+    public void Reading_goal_can_be_in_pages()
+    {
+        var j = new Journal();
+        Send(j, new DashboardSettings(), new { type = "goals.set", readingBy = "pages", readingPages = 25 });
+        Assert.Equal((ReadingGoal.Pages, 25), (j.Goals.ReadingBy, j.Goals.ReadingPages));
+        Send(j, new DashboardSettings(), new { type = "goals.set", readingBy = "chapters" });
+        Assert.Equal(ReadingGoal.Pages, j.Goals.ReadingBy);
+
+        j.AddReading(C, 15, 12);
+        var r = DashboardSnapshot.Build(new DashboardInput(j, new DashboardSettings(), Now, new MeetingsInfo("setup", null, null, null), [], 0)).Reading;
+        Assert.Equal(("pages", 25, 12), (r.GoalBy, r.Goal, r.Done));
+        Assert.Equal(15, r.Minutes);
+    }
+
+    [Fact]
+    public void Snapshot_works_out_the_pages_a_day_to_finish_on_time()
+    {
+        var j = new Journal();
+        // Dec 18 to Dec 27 is 10 days, today included; 100 pages left plus the 0 read today.
+        var book = j.AddBook(C, "Deep Work", "Cal Newport", 300, 200, new DateOnly(2026, 12, 27))!;
+        var sapiens = j.AddBook(new Change("pc1", Now.AddMinutes(-5)), "Sapiens", "", 443, 0, null)!;
+        var finished = j.AddBook(C, "Done", "", 10, 0, null)!;
+        j.FinishBook(C, finished.Id);
+        j.PickBook(new Change("pc1", Now.AddMinutes(1)), book.Id);
+
+        var r = DashboardSnapshot.Build(new DashboardInput(j, new DashboardSettings(), Now, new MeetingsInfo("setup", null, null, null), [], 0)).Reading;
+        var b = r.Book!;
+        Assert.Equal(("Deep Work", "Cal Newport", 100, 67), (b.Title, b.Author, b.PagesLeft, b.Percent));
+        Assert.Equal(10, b.PagesADay);
+        Assert.Equal("Dec 27", b.FinishByText);
+        Assert.False(b.Overdue);
+        Assert.Null(b.DaysLeft); // no reading logged yet, and the goal is in minutes
+        Assert.Equal(sapiens.Id.ToString(), Assert.Single(r.Shelf).Id);
+        Assert.Equal("Dec 18", Assert.Single(r.Finished).FinishedText);
+        Assert.InRange(b.Hue, 0, 359);
+    }
+
+    [Fact]
+    public void A_missed_finish_date_is_overdue()
+    {
+        var j = new Journal();
+        j.AddBook(C, "Late", "", 100, 40, new DateOnly(2026, 12, 1));
+        var b = DashboardSnapshot.Build(new DashboardInput(j, new DashboardSettings(), Now, new MeetingsInfo("setup", null, null, null), [], 0)).Reading.Book!;
+        Assert.True(b.Overdue);
+        Assert.Equal(60, b.PagesADay);
+    }
+
     [Theory]
     [InlineData("drag", WindowAction.Drag)]
     [InlineData("toggle", WindowAction.Toggle)]

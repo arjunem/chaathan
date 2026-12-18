@@ -47,6 +47,8 @@ public sealed class ReadingEntry : Stamped
     public DateOnly Date { get; set; }
     public int Minutes { get; set; }
     public int Pages { get; set; }
+    /// <summary>The book the pages were in; null for minutes only, or before books had ids.</summary>
+    public Guid? BookId { get; set; }
 }
 
 /// <summary>One night, counted on the day you woke up. One per date; the newest wins.</summary>
@@ -109,22 +111,45 @@ public sealed class AreaNames : Stamped
     public static readonly string[] DefaultNames = ["Mind", "Money", "Family", "Growth", "Health", "Career", "Fun", "Love"];
 }
 
+/// <summary>What a day's reading is measured in.</summary>
+public enum ReadingGoal { Minutes, Pages }
+
 /// <summary>What the dashboard counts as a good day.</summary>
 public sealed class Goals : Stamped
 {
     public int WaterGlasses { get; set; } = 8;
     public double SleepHours { get; set; } = 8;
     public int ReadingMinutes { get; set; } = 30;
+    public int ReadingPages { get; set; } = 20;
+    public ReadingGoal ReadingBy { get; set; } = ReadingGoal.Minutes;
 }
 
+/// <summary>A book on the shelf: being read, finished, or deleted (kept as a marker for merging).</summary>
 public sealed class Book : Stamped
 {
     public string Title { get; set; } = "";
+    public string Author { get; set; } = "";
     public int TotalPages { get; set; }
     public int CurrentPage { get; set; }
+    public DateOnly Added { get; set; }
+    /// <summary>When you'd like to have read it by; sets the pages a day it needs.</summary>
+    public DateOnly? FinishBy { get; set; }
+    public DateOnly? Finished { get; set; }
+    /// <summary>When it was last chosen; the newest book still being read is the one shown.</summary>
+    public DateTime PickedAt { get; set; }
+    public bool Deleted { get; set; }
+
+    [JsonIgnore]
+    public bool IsReading => !Deleted && Finished is null;
 
     [JsonIgnore]
     public double Progress => TotalPages <= 0 ? 0 : Math.Clamp((double)CurrentPage / TotalPages, 0, 1);
+
+    [JsonIgnore]
+    public int PagesLeft => TotalPages <= 0 ? 0 : Math.Max(0, TotalPages - CurrentPage);
+
+    [JsonIgnore]
+    public bool AtEnd => TotalPages > 0 && CurrentPage >= TotalPages;
 }
 
 /// <summary>
@@ -137,7 +162,10 @@ public sealed class Journal
     public const int MaxText = 500;
     public const int MaxName = 60;
 
-    public int Version { get; set; } = 2;
+    public const int CurrentVersion = 3;
+    public const int MaxPages = 100_000;
+
+    public int Version { get; set; } = CurrentVersion;
     public List<WaterEntry> Water { get; set; } = [];
     public List<ReadingEntry> Reading { get; set; } = [];
     public List<SleepRecord> Sleep { get; set; } = [];
@@ -147,7 +175,12 @@ public sealed class Journal
     public AreaNames LifeAreas { get; set; } = new() { Id = DefaultAreasId };
     public List<AreaScore> AreaScores { get; set; } = [];
     public Goals Goals { get; set; } = new() { Id = DefaultGoalsId };
-    public Book? Book { get; set; }
+    public List<Book> Books { get; set; } = [];
+
+    /// <summary>Version 2 kept one book here; <see cref="Repair"/> moves it to <see cref="Books"/>.</summary>
+    [JsonPropertyName("Book")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Book? OldBook { get; set; }
 
     // Built-in items have fixed ids, so two new installs don't each get their own copy after a merge.
     internal static readonly Guid DefaultAreasId = new("6d1b6a4e-2f0c-4a35-9b37-0a6f5f0c8a01");
@@ -179,30 +212,146 @@ public sealed class Journal
 
     public int ReadingPages(DateOnly date) => Math.Max(0, Reading.Where(r => r.Date == date).Sum(r => r.Pages));
 
-    /// <summary>Logs reading today; pages also move the current book on.</summary>
-    public void AddReading(Change c, int minutes, int pages)
+    /// <summary>Pages read in one book on a day.</summary>
+    public int PagesIn(Guid bookId, DateOnly date) =>
+        Math.Max(0, Reading.Where(r => r.Date == date && r.BookId == bookId).Sum(r => r.Pages));
+
+    /// <summary>
+    /// Logs reading today. Pages go to <paramref name="bookId"/> (the current book when null) and
+    /// move it on; taking pages back never goes below what was logged today.
+    /// </summary>
+    public void AddReading(Change c, int minutes, int pages, Guid? bookId = null)
     {
         var today = c.Today;
+        var book = pages != 0 ? (bookId is { } id ? LiveBook(id) : CurrentBook) : null;
         minutes = Math.Max(minutes, -ReadingMinutes(today));
-        pages = Math.Max(pages, -ReadingPages(today));
+        pages = Math.Max(pages, book is null ? -ReadingPages(today) : -PagesIn(book.Id, today));
+        if (book is { TotalPages: > 0 } && pages > 0) pages = Math.Min(pages, book.PagesLeft); // can't read past the end
         if (minutes == 0 && pages == 0) return;
-        Reading.Add(Stamp(new ReadingEntry { Date = today, Minutes = minutes, Pages = pages }, c));
-        if (Book is { } book && pages != 0)
+        Reading.Add(Stamp(new ReadingEntry { Date = today, Minutes = minutes, Pages = pages, BookId = book?.Id }, c));
+        if (book is not null && pages != 0)
         {
             book.CurrentPage = Math.Max(0, book.CurrentPage + pages);
-            if (book.TotalPages > 0) book.CurrentPage = Math.Min(book.CurrentPage, book.TotalPages);
             book.Touch(c);
         }
     }
 
-    public void SetBook(Change c, string title, int totalPages, int currentPage)
+    // ---- books -------------------------------------------------------------------------------
+
+    /// <summary>Books being read, the one shown first.</summary>
+    [JsonIgnore]
+    public IEnumerable<Book> Shelf => Books.Where(b => b.IsReading).OrderByDescending(b => b.PickedAt).ThenBy(b => b.Title, StringComparer.CurrentCultureIgnoreCase);
+
+    /// <summary>The book being read now: the one picked last.</summary>
+    [JsonIgnore]
+    public Book? CurrentBook => Shelf.FirstOrDefault();
+
+    /// <summary>Books finished in a year, newest first.</summary>
+    public IEnumerable<Book> FinishedIn(int year) =>
+        Books.Where(b => !b.Deleted && b.Finished is { } f && f.Year == year).OrderByDescending(b => b.Finished);
+
+    private Book? LiveBook(Guid id) => Books.FirstOrDefault(b => b.Id == id && !b.Deleted);
+
+    /// <summary>Puts a book on the shelf and makes it the one being read. Null without a title.</summary>
+    public Book? AddBook(Change c, string title, string author, int totalPages, int currentPage, DateOnly? finishBy)
     {
-        var book = Book ?? new Book();
-        book.Title = Clip(title, MaxName * 2);
-        book.TotalPages = Math.Clamp(totalPages, 0, 100_000);
-        book.CurrentPage = Math.Clamp(currentPage, 0, book.TotalPages > 0 ? book.TotalPages : 100_000);
+        var book = new Book { Added = c.Today };
+        if (!Describe(book, title, author, totalPages, currentPage, finishBy)) return null;
+        book.PickedAt = PickTime(c);
+        Books.Add(Stamp(book, c));
+        return book;
+    }
+
+    /// <summary>Corrects a book's details. Changing the page here fixes a mistake: it logs no reading.</summary>
+    public bool EditBook(Change c, Guid id, string title, string author, int totalPages, int currentPage, DateOnly? finishBy)
+    {
+        if (LiveBook(id) is not { } book) return false;
+        var copy = new Book();
+        if (!Describe(copy, title, author, totalPages, currentPage, finishBy)) return false;
+        (book.Title, book.Author, book.TotalPages, book.CurrentPage, book.FinishBy) =
+            (copy.Title, copy.Author, copy.TotalPages, copy.CurrentPage, copy.FinishBy);
         book.Touch(c);
-        Book = book;
+        return true;
+    }
+
+    /// <summary>"I'm on page N": moves the book there and logs the difference as today's reading.</summary>
+    public bool SetPage(Change c, Guid id, int page)
+    {
+        if (LiveBook(id) is not { IsReading: true } book) return false;
+        page = Math.Clamp(page, 0, book.TotalPages > 0 ? book.TotalPages : MaxPages);
+        if (page == book.CurrentPage) return false;
+        var delta = page - book.CurrentPage;
+        // Going back past what was logged today is a correction, not reading taken back.
+        var logged = Math.Max(delta, -PagesIn(book.Id, c.Today));
+        if (logged != 0) Reading.Add(Stamp(new ReadingEntry { Date = c.Today, Pages = logged, BookId = book.Id }, c));
+        book.CurrentPage = page;
+        book.Touch(c);
+        return true;
+    }
+
+    /// <summary>Makes a book on the shelf the one being read.</summary>
+    public bool PickBook(Change c, Guid id)
+    {
+        if (LiveBook(id) is not { IsReading: true } book || CurrentBook == book) return false;
+        book.PickedAt = PickTime(c);
+        book.Touch(c);
+        return true;
+    }
+
+    /// <summary>Now, or just after the current book's pick if a clock (maybe another device's) was ahead.</summary>
+    private DateTime PickTime(Change c) =>
+        CurrentBook is { } current && current.PickedAt >= c.Utc ? current.PickedAt.AddTicks(1) : c.Utc;
+
+    /// <summary>Marks a book read today; the next book on the shelf is shown.</summary>
+    public bool FinishBook(Change c, Guid id)
+    {
+        if (LiveBook(id) is not { IsReading: true } book) return false;
+        book.Finished = c.Today;
+        if (book.TotalPages > 0) book.CurrentPage = book.TotalPages;
+        book.Touch(c);
+        return true;
+    }
+
+    /// <summary>Takes a book off the shelf. It stays as an empty marker, so a merge can't bring it back.</summary>
+    public bool DeleteBook(Change c, Guid id)
+    {
+        if (LiveBook(id) is not { } book) return false;
+        (book.Deleted, book.Title, book.Author) = (true, "", "");
+        book.Touch(c);
+        return true;
+    }
+
+    /// <summary>Pages a day over the last <paramref name="days"/> days, today included.</summary>
+    public double PagesPerDay(DateOnly today, int days = 14)
+    {
+        var from = today.AddDays(-days + 1);
+        return Math.Max(0, Reading.Where(r => r.Date >= from && r.Date <= today).Sum(r => r.Pages)) / (double)days;
+    }
+
+    private static bool Describe(Book book, string title, string author, int totalPages, int currentPage, DateOnly? finishBy)
+    {
+        title = Clip(title, MaxName * 2);
+        if (title.Length == 0) return false;
+        book.Title = title;
+        book.Author = Clip(author, MaxName * 2);
+        book.TotalPages = Math.Clamp(totalPages, 0, MaxPages);
+        book.CurrentPage = Math.Clamp(currentPage, 0, book.TotalPages > 0 ? book.TotalPages : MaxPages);
+        book.FinishBy = finishBy;
+        return true;
+    }
+
+    /// <summary>
+    /// Splits "Deep Work by Cal Newport" into the title and the author. Used only for the one book
+    /// older journals kept, which had no author field.
+    /// </summary>
+    public static (string Title, string Author) SplitByline(string text)
+    {
+        text = (text ?? "").Trim();
+        var at = text.LastIndexOf(" by ", StringComparison.OrdinalIgnoreCase);
+        if (at <= 0) return (text, "");
+        var (title, author) = (text[..at].Trim(), text[(at + 4)..].Trim());
+        var words = author.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        return title.Length > 0 && words is >= 1 and <= 5 ? (title, author) : (text, "");
     }
 
     // ---- sleep ------------------------------------------------------------------------------
@@ -370,7 +519,9 @@ public sealed class Journal
         {
             Part(Glasses(date), Goals.WaterGlasses),
             Part(SleepOn(date)?.Hours ?? 0, Goals.SleepHours),
-            Part(ReadingMinutes(date), Goals.ReadingMinutes),
+            Goals.ReadingBy == ReadingGoal.Pages
+                ? Part(ReadingPages(date), Goals.ReadingPages)
+                : Part(ReadingMinutes(date), Goals.ReadingMinutes),
         };
         if (habits.Count > 0)
             parts.Add((double)habits.Count(h => IsDone(h, date)) / habits.Count);
@@ -398,6 +549,7 @@ public sealed class Journal
         HabitTicks.RemoveAll(t => t.Date < oldest);
         Notes.RemoveAll(n => n.Deleted && n.UpdatedAt < oldestTime);
         Habits.RemoveAll(h => h.Deleted && h.UpdatedAt < oldestTime);
+        Books.RemoveAll(b => b.Deleted && b.UpdatedAt < oldestTime);
         var oldestWeek = WeekKey(oldest);
         AreaScores.RemoveAll(s => string.CompareOrdinal(s.Week, oldestWeek) < 0);
     }
@@ -417,13 +569,34 @@ public sealed class Journal
         Goals ??= new Goals { Id = DefaultGoalsId };
         foreach (var h in Habits) h.Days ??= [.. Enum.GetValues<DayOfWeek>()];
         foreach (var n in Notes) n.Text ??= "";
+        Books ??= [];
+        Books.RemoveAll(b => b is null);
+        foreach (var b in Books) (b.Title, b.Author) = (b.Title ?? "", b.Author ?? "");
+
+        // Version 2 had one book, with the author (if any) typed into the title.
+        if (OldBook is { } old)
+        {
+            old.Title ??= "";
+            if (old.Title.Trim().Length > 0 && Books.All(b => b.Id != old.Id))
+            {
+                (old.Title, old.Author) = string.IsNullOrWhiteSpace(old.Author) ? SplitByline(old.Title) : (old.Title, old.Author);
+                old.Author ??= "";
+                var when = old.UpdatedAt == default ? DateTime.UtcNow : old.UpdatedAt;
+                old.PickedAt = when;
+                if (old.Added == default) old.Added = DateOnly.FromDateTime(when.ToLocalTime());
+                Books.Add(old);
+            }
+            OldBook = null;
+        }
+        Version = CurrentVersion;
     }
 
     /// <summary>
     /// Takes in another device's journal. Logs (water, reading) are joined by id; notes and
     /// habits by id with the newest version winning; sleep, habit ticks and area scores by what
-    /// they are about (date, habit and date, week and area), newest winning; the single items
-    /// (goals, area names, book) newest winning. Merging the same journal twice changes nothing.
+    /// they are about (date, habit and date, week and area), newest winning; books by id, newest
+    /// winning; the single items (goals, area names) newest winning. Merging the same journal
+    /// twice changes nothing.
     /// </summary>
     public void Merge(Journal other)
     {
@@ -431,12 +604,12 @@ public sealed class Journal
         Reading = ById(Reading, other.Reading);
         Notes = ById(Notes, other.Notes);
         Habits = ById(Habits, other.Habits);
+        Books = ById(Books, other.Books);
         Sleep = ByKey(Sleep, other.Sleep, s => s.Date);
         HabitTicks = ByKey(HabitTicks, other.HabitTicks, t => (t.HabitId, t.Date));
         AreaScores = ByKey(AreaScores, other.AreaScores, s => (s.Week, s.Index));
         if (other.Goals.IsNewerThan(Goals)) Goals = other.Goals;
         if (other.LifeAreas.IsNewerThan(LifeAreas)) LifeAreas = other.LifeAreas;
-        if (other.Book is { } book && (Book is null || book.IsNewerThan(Book))) Book = book;
 
         static List<T> ById<T>(List<T> mine, List<T> theirs) where T : Stamped => ByKey(mine, theirs, x => x.Id);
 

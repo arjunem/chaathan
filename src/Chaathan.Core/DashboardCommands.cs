@@ -64,7 +64,12 @@ public static class DashboardCommands
 
                 "water.add" => Changed(Int(m, "delta", -5, 5) is { } d and not 0 && Before(journal.Glasses(c.Today), () => journal.AddWater(c, d))),
                 "reading.add" => Changed(ReadingAdd(m, journal, c)),
-                "book.set" => Changed(BookSet(m, journal, c)),
+                "book.add" => Changed(BookDetails(m, out var d) && journal.AddBook(c, d.Title, d.Author, d.Total, d.Page, d.By) is not null),
+                "book.edit" => Changed(Id(m) is { } id && BookDetails(m, out var d) && journal.EditBook(c, id, d.Title, d.Author, d.Total, d.Page, d.By)),
+                "book.page" => Changed(Id(m) is { } id && Int(m, "page", 0, Journal.MaxPages) is { } page && journal.SetPage(c, id, page)),
+                "book.pick" => Changed(Id(m) is { } id && journal.PickBook(c, id)),
+                "book.finish" => Changed(Id(m) is { } id && journal.FinishBook(c, id)),
+                "book.delete" => Changed(Id(m) is { } id && journal.DeleteBook(c, id)),
                 "sleep.set" => Changed(SleepSet(m, journal, c)),
                 "goals.set" => Changed(GoalsSet(m, journal, c)),
 
@@ -110,16 +115,27 @@ public static class DashboardCommands
     {
         var minutes = Int(m, "minutes", -600, 600) ?? 0;
         var pages = Int(m, "pages", -2000, 2000) ?? 0;
-        var before = (j.ReadingMinutes(c.Today), j.ReadingPages(c.Today));
-        j.AddReading(c, minutes, pages);
-        return before != (j.ReadingMinutes(c.Today), j.ReadingPages(c.Today));
+        var before = j.Reading.Count;
+        j.AddReading(c, minutes, pages, Id(m));
+        return j.Reading.Count != before;
     }
 
-    private static bool BookSet(JsonElement m, Journal j, Change c)
+    private readonly record struct Details(string Title, string Author, int Total, int Page, DateOnly? By);
+
+    /// <summary>A book's fields from the form; false without a title or with a date that isn't one.</summary>
+    private static bool BookDetails(JsonElement m, out Details details)
     {
+        details = default;
         var title = Str(m, "title");
         if (string.IsNullOrWhiteSpace(title)) return false;
-        j.SetBook(c, title, Int(m, "totalPages", 0, 100_000) ?? 0, Int(m, "currentPage", 0, 100_000) ?? 0);
+        DateOnly? by = null;
+        if (Str(m, "finishBy") is { Length: > 0 } text)
+        {
+            if (!DateOnly.TryParseExact(text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) return false;
+            by = date;
+        }
+        details = new Details(title, Str(m, "author") ?? "", Int(m, "totalPages", 0, Journal.MaxPages) ?? 0,
+            Int(m, "currentPage", 0, Journal.MaxPages) ?? 0, by);
         return true;
     }
 
@@ -136,6 +152,9 @@ public static class DashboardCommands
         if (Int(m, "water", 1, 30) is { } water) g.WaterGlasses = water;
         if (Num(m, "sleep") is { } sleep) g.SleepHours = Math.Clamp(Math.Round(sleep * 2) / 2, 3, 14);
         if (Int(m, "reading", 5, 600) is { } reading) g.ReadingMinutes = reading;
+        if (Int(m, "readingPages", 1, 1000) is { } readingPages) g.ReadingPages = readingPages;
+        if (Str(m, "readingBy") is { } by)
+            g.ReadingBy = by switch { "pages" => ReadingGoal.Pages, "minutes" => ReadingGoal.Minutes, _ => g.ReadingBy };
         g.UpdatedAt = c.Utc;
         g.DeviceId = c.DeviceId;
         return true;

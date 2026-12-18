@@ -24,6 +24,7 @@
     grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>',
     tick: '<svg viewBox="0 0 24 24" fill="none" stroke-width="3.5"><path d="M5 12l5 5 9-10"/></svg>',
     resize: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>',
+    pen: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/></svg>',
     min: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14"/></svg>',
     float: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="8" y="3" width="13" height="13" rx="2"/><path d="M16 16v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h3"/></svg>',
     full: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>',
@@ -46,6 +47,158 @@
   };
   const editBox = (key, value, attrs = '') =>
     `<input class="field small" data-key="${key}" value="${esc(value)}" ${attrs}>`;
+
+  // ---- reading -------------------------------------------------------------------------------
+
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const hueOf = (x) => clamp(Math.round(Number(x.hue) || 0), 0, 359);
+
+  /** A cover drawn from the title, author and a colour of the book's own. */
+  const cover = (x, size = '') => `<div class="bookcover ${size}" style="--h:${hueOf(x)}" aria-hidden="true">
+      <span class="ct">${esc(x.title)}</span>${x.author ? `<span class="ca">${esc(x.author)}</span>` : ''}</div>`;
+
+  function bookNow(b, r, large) {
+    const progress = b.totalPages
+      ? `<div class="rd-prog"><span>Page <b>${b.currentPage}</b> of ${b.totalPages}</span><span><b>${b.percent}%</b></span></div>
+         <div class="bar"><span style="width:${clamp(b.percent, 0, 100)}%"></span></div>`
+      : `<div class="rd-prog"><span>Page <b>${b.currentPage}</b></span>
+           <button class="linkish" data-act="edit" data-v="book-edit">Add the page count</button></div>
+         <div class="bar"><span style="width:0"></span></div>`;
+
+    let pace = '';
+    if (b.atEnd) pace = '<span>You’ve reached the last page.</span>';
+    else if (b.finishBy && b.overdue) pace = `<span class="warn">The finish-by date, ${esc(b.finishByText)}, has passed · ${plural(b.pagesLeft, 'page', 'pages')} left</span>`;
+    else if (b.finishBy && b.pagesADay) {
+      const isGoal = r.goalBy === 'pages' && r.goalPages === b.pagesADay;
+      pace = `<span><b>${plural(b.pagesADay, 'page', 'pages')} a day</b> to finish by ${esc(b.finishByText)}</span>
+        ${isGoal ? '' : `<button class="linkish" data-act="rgoal.use" data-v="${b.pagesADay}">Use as daily goal</button>`}`;
+    } else if (b.totalPages) pace = `<span>${plural(b.pagesLeft, 'page', 'pages')} left${b.daysLeft ? ` · about ${plural(b.daysLeft, 'day', 'days')} at your pace` : ''}</span>`;
+
+    const actions = b.atEnd
+      ? `<button class="btn primary" data-act="book.finish" data-id="${esc(b.id)}">Mark as finished</button>`
+      : `<button class="btn" data-act="read" data-min="0" data-pages="5" data-id="${esc(b.id)}">+5 pages</button>
+         <label class="onpage">On page ${editBox('book-page', '', `type="number" min="0" ${b.totalPages ? `max="${b.totalPages}"` : ''} placeholder="${b.currentPage}"
+           data-enter="book.page" data-id="${esc(b.id)}" aria-label="The page you’re on now; press Enter"`)}</label>`;
+
+    const edit = `<button class="btn small icon" data-act="edit" data-v="book-edit" aria-label="Edit ${esc(b.title)}" title="Edit book">${ICON.pen}</button>`;
+    const done = r.finished.length ? `<span>${plural(r.finished.length, 'book', 'books')} finished this year</span>` : '';
+    return `<div class="rd-book">${cover(b)}
+      <div class="rd-info">${head('book', 'Reading now', done)}
+        <div class="rd-titlerow"><div class="rd-title" title="${esc(b.title)}">${esc(b.title)}</div>${edit}</div>
+        ${b.author ? `<div class="rd-author">by ${esc(b.author)}</div>` : ''}
+        ${progress}
+        ${pace ? `<div class="rd-pace">${pace}</div>` : ''}
+        <div class="rd-actions">${actions}</div>
+        ${shelfChips(r, large)}</div></div>`;
+  }
+
+  /** The other books being read, one click away; in the large size the covers show instead. */
+  function shelfChips(r, large) {
+    if (large) return '';
+    const chips = r.shelf.map((x) => `<button class="bookchip" data-act="book.pick" data-id="${esc(x.id)}" title="Switch to ${esc(x.title)}${x.author ? ' by ' + esc(x.author) : ''}">
+        <i style="--h:${hueOf(x)}"></i><span>${esc(x.title)}</span></button>`).join('');
+    return `<div class="rd-shelf">${chips}<button class="bookchip add" data-act="edit" data-v="book-new">+ Book</button></div>`;
+  }
+
+  function shelfCovers(r) {
+    const reading = r.shelf.map((x) => `<button class="shelfbook" data-act="book.pick" data-id="${esc(x.id)}" title="Read ${esc(x.title)} now">
+        ${cover(x, 'small')}<span class="badge">${x.percent}%</span></button>`).join('');
+    const done = r.finished.map((x) => `<div class="shelfbook done" title="${esc(x.title)}: finished ${esc(x.finishedText)}">
+        ${cover(x, 'small')}<span class="badge tick">✓</span></div>`).join('');
+    return `<div class="rd-covers">
+      <div class="rd-covers-row"><span class="lbl">Also reading</span><div class="covers">${reading}
+        <button class="shelfbook" data-act="edit" data-v="book-new" aria-label="Add a book"><div class="bookcover small blank">+</div></button></div></div>
+      ${done ? `<div class="rd-covers-row"><span class="lbl">Finished this year · ${r.finished.length}</span><div class="covers">${done}</div></div>` : ''}</div>`;
+  }
+
+  function readingToday(r) {
+    const unit = r.goalBy === 'pages' ? 'pages' : 'min';
+    const goal = S.editing === 'goal-reading'
+      ? `<div class="rd-goal">
+          <div class="seg" role="group" aria-label="Measure reading in">
+            <button class="${unit === 'min' ? 'on' : ''}" data-act="rgoal.by" data-v="minutes" aria-pressed="${unit === 'min'}">Minutes</button>
+            <button class="${unit === 'pages' ? 'on' : ''}" data-act="rgoal.by" data-v="pages" aria-pressed="${unit === 'pages'}">Pages</button></div>
+          <div class="rd-goal-row">${editBox('goal-reading', r.goal, `type="number" min="1" max="${unit === 'pages' ? 1000 : 600}"
+            data-enter="goal" data-v="${unit === 'pages' ? 'readingPages' : 'reading'}" aria-label="${unit === 'pages' ? 'Pages' : 'Minutes'} a day" style="width:72px"`)}
+            <span class="muted">a day</span><button class="btn small primary" data-act="rgoal.save">Save</button></div></div>`
+      : `<button class="btn small" data-act="edit" data-v="goal-reading" title="Change the goal">goal ${r.goal} ${unit} a day</button>`;
+    return `<div class="rd-today">
+      <span class="lbl">Today</span>
+      <div class="big">${r.done}<small> / ${r.goal} ${unit}</small></div>
+      <div class="bar thin"><span style="width:${r.goal ? clamp(r.done / r.goal * 100, 0, 100) : 0}%"></span></div>
+      <div class="rd-also">${plural(r.pages, 'page', 'pages')} · ${r.minutes} min</div>
+      <div class="rd-step"><button class="round sm ghost" data-act="read" data-min="-10" data-pages="0" aria-label="Take back 10 minutes">−</button>
+        <span>10 min</span><button class="round sm" data-act="read" data-min="10" data-pages="0" aria-label="Add 10 minutes">+</button></div>
+      ${goal}</div>`;
+  }
+
+  function bookForm(b) {
+    const del = b && S.confirm === b.id;
+    return `<section class="card reading-form">${head('book', b ? 'Edit book' : 'Add a book')}
+      <div class="rd-form">
+        <label class="f wide"><span>Title</span>${editBox('bk-title', b ? b.title : '', 'maxlength="120" placeholder="Deep Work" data-enter="book.save"')}</label>
+        <label class="f wide"><span>Author</span>${editBox('bk-author', b ? b.author : '', 'maxlength="120" placeholder="Cal Newport" data-enter="book.save"')}</label>
+        <label class="f"><span>On page</span>${editBox('bk-page', b ? b.currentPage : 0, 'type="number" min="0" data-enter="book.save"')}</label>
+        <label class="f"><span>Pages in all</span>${editBox('bk-total', b && b.totalPages ? b.totalPages : '', 'type="number" min="0" placeholder="296" data-enter="book.save"')}</label>
+        <label class="f"><span>Finish by <em>optional</em></span>${editBox('bk-by', b && b.finishBy ? b.finishBy : '', 'type="date" data-enter="book.save"')}</label>
+      </div>
+      <div class="rd-formbtns"><button class="btn primary" data-act="book.save">${b ? 'Save' : 'Add book'}</button>
+        <button class="btn" data-act="cancel">Cancel</button>
+        ${b ? `<span style="flex:1"></span>
+          <button class="btn" data-act="book.finish" data-id="${esc(b.id)}">Mark as finished</button>
+          <button class="btn${del ? ' danger' : ''}" data-act="book.delete" data-id="${esc(b.id)}">${del ? 'Click again to remove' : 'Remove'}</button>` : ''}</div>
+    </section>`;
+  }
+
+  // ---- the water glass ----------------------------------------------------------------------
+  // A tumbler with rounded corners. Two waves drift across the surface, bubbles rise, and the
+  // level eases from where it was to where it is now (the page is redrawn, so the last level is
+  // kept in S). A glass added since the last drawing pours in from above first.
+
+  const GLASS = 'M10 6 L18 113 Q19.4 126 32 126 H64 Q76.6 126 78 113 L86 6';
+  const GLASS_IN = 'M13.5 8 L21 112.5 Q22.2 122.5 32 122.5 H64 Q73.8 122.5 75 112.5 L82.5 8 Z';
+  const WATER_TOP = 16, WATER_BOTTOM = 121, NO_WATER = 136;
+
+  /** A wave 4 periods (192 units) long, filled down past the bottom; drifting 96 units loops it. */
+  const wave = (phase, amp) => {
+    let d = `M${-phase} 0 Q${12 - phase} ${-amp} ${24 - phase} 0`;
+    for (let x = 48; x <= 192 + 48; x += 24) d += ` T${x - phase} 0`;
+    return d + ` V140 H${-phase} Z`;
+  };
+
+  function glass(count, frac) {
+    const level = frac > 0 ? WATER_BOTTOM - (WATER_BOTTOM - WATER_TOP) * frac : NO_WATER;
+    const from = S.water ? S.water.level : NO_WATER; // fills up when the dashboard opens
+    const poured = S.water && count > S.water.count;
+    S.water = { level, count };
+    const bubbles = frac > 0 ? [[32, 0, 2.2], [50, 1.4, 1.6], [64, 2.6, 2]].map(([x, delay, r]) =>
+      `<circle class="bub" cx="${x}" cy="118" r="${r}" style="animation-delay:${delay}s;--rise:${Math.min(-6, -(118 - level - 6))}px"/>`).join('') : '';
+    return `<svg class="glass${poured ? ' pouring' : ''}${frac >= 1 ? ' full' : ''}" width="96" height="134" viewBox="0 0 96 134" aria-hidden="true">
+      <defs>
+        <clipPath id="glass-in"><path d="${GLASS_IN}"/></clipPath>
+        <linearGradient id="liq" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--liquid-1)"/><stop offset="1" stop-color="var(--liquid-2)"/></linearGradient>
+        <linearGradient id="glass-body" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".45" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#fff" stop-opacity=".12"/></linearGradient>
+      </defs>
+      <ellipse class="g-shadow" cx="48" cy="130" rx="30" ry="3"/>
+      <path d="${GLASS}" fill="url(#glass-body)"/>
+      ${poured ? (() => {
+        const len = Math.min(level, WATER_BOTTOM) + 26; // from above the rim down into the water
+        return `<rect class="stream" x="44.5" y="-22" width="7" height="${len}" rx="3.5" style="--len:${len}px"/>`;
+      })() : ''}
+      <g clip-path="url(#glass-in)">
+        <g class="wv" style="transform:translateY(${from}px)" data-to="${level}">
+          <path class="wave back" d="${wave(24, 2.6)}"/>
+          <path class="wave front" d="${wave(0, 3.2)}" fill="url(#liq)"/>
+        </g>
+        ${bubbles}
+      </g>
+      <path class="g-edge" d="${GLASS}"/>
+      <ellipse class="g-rim" cx="48" cy="6" rx="38" ry="3.4"/>
+      <path class="g-shine" d="M20.5 18 Q22.5 62 26 106"/>
+      <path class="g-shine thin" d="M77 20 Q75.6 50 73.8 82"/>
+    </svg>`;
+  }
 
   // ---- widgets --------------------------------------------------------------------------------
 
@@ -113,19 +266,13 @@
     },
 
     water(s, w) {
-      const wt = s.water, frac = wt.goal ? clamp(wt.today / wt.goal, 0, 1) : 0, y = 110 - 104 * frac;
+      const wt = s.water, frac = wt.goal ? clamp(wt.today / wt.goal, 0, 1) : 0;
       const dots = Array.from({ length: Math.min(wt.goal, 16) }, (_, i) => `<i class="${i < wt.today ? 'on' : ''}"></i>`).join('');
       const goal = S.editing === 'goal-water'
         ? editBox('goal-water', wt.goal, 'type="number" min="1" max="30" data-enter="goal" data-v="water" aria-label="Glasses a day" style="width:64px"')
         : `<button class="btn small" data-act="edit" data-v="goal-water" title="Change the goal">goal ${wt.goal}</button>`;
       return `<section class="card">${head('drop', 'Water', goal)}
-        <div class="water-body">
-          <svg width="84" height="116" viewBox="0 0 84 116" aria-hidden="true" style="flex:none">
-            <defs><clipPath id="glass-clip"><path d="M8 6 H76 L68 110 H16 Z"/></clipPath>
-              <linearGradient id="liq" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--liquid-1)"/><stop offset="1" stop-color="var(--liquid-2)"/></linearGradient></defs>
-            <rect x="0" y="${y}" width="84" height="116" fill="url(#liq)" clip-path="url(#glass-clip)"/>
-            <path d="M8 6 H76 L68 110 H16 Z" fill="none" stroke="var(--faint2)" stroke-width="2.5" stroke-linejoin="round"/>
-          </svg>
+        <div class="water-body">${glass(wt.today, frac)}
           <div style="display:flex;flex-direction:column;gap:8px">
             <div class="big">${wt.today}<small>/${wt.goal}</small></div>
             <div class="dots" aria-hidden="true">${dots}</div>
@@ -155,37 +302,17 @@
     },
 
     reading(s, w) {
-      const r = s.reading, b = r.book;
-      let left;
-      if (S.editing === 'book') {
-        left = `<div style="display:flex;flex-direction:column;gap:8px">
-          ${editBox('book-title', b ? b.title : '', 'placeholder="Book title" maxlength="120" aria-label="Book title" data-enter="book"')}
-          <div style="display:flex;gap:8px;align-items:center" class="muted">Page ${editBox('book-page', b ? b.currentPage : 0, 'type="number" min="0" style="width:80px" aria-label="Current page" data-enter="book"')}
-            of ${editBox('book-total', b ? b.totalPages : '', 'type="number" min="0" style="width:80px" aria-label="Total pages" data-enter="book"')}</div>
-          <div style="display:flex;gap:8px"><button class="btn small primary" data-act="book.save">Save</button><button class="btn small" data-act="cancel">Cancel</button></div></div>`;
-      } else {
-        left = `<div style="font:600 26px var(--display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${b ? esc(b.title) : 'No book yet'}</div>
-          ${b ? `<div style="display:flex;justify-content:space-between" class="muted"><span>Page ${b.currentPage}${b.totalPages ? ' of ' + b.totalPages : ''}</span><span>${b.totalPages ? b.percent + '%' : ''}</span></div>
-          <div class="bar"><span style="width:${b.percent}%"></span></div>` : '<div class="muted">Add the book you’re reading to track pages.</div>'}
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto">
-            <button class="btn" data-act="read" data-min="10" data-pages="0">+10 min</button>
-            <button class="btn" data-act="read" data-min="0" data-pages="5">+5 pages</button>
-            <button class="btn" data-act="read" data-min="-10" data-pages="0" aria-label="Take back 10 minutes">−10 min</button>
-            <button class="btn" data-act="edit" data-v="book">${b ? 'Change book' : 'Add a book'}</button>
-          </div>`;
-      }
-      const goal = S.editing === 'goal-reading'
-        ? editBox('goal-reading', r.goal, 'type="number" min="5" max="600" data-enter="goal" data-v="reading" aria-label="Minutes a day" style="width:70px"')
-        : `<button class="btn small" data-act="edit" data-v="goal-reading" title="Change the goal">goal ${r.goal} min</button>`;
-      const row = w.size !== '1x1';
-      return `<section class="card" style="${row ? 'flex-direction:row;gap:24px' : ''}">
-        <div style="display:flex;flex-direction:column;gap:12px;flex:1;min-width:0">${head('book', 'Reading')}${left}</div>
-        ${row ? '<div style="width:1px;background:var(--card-border)"></div>' : ''}
-        <div style="width:${row ? '200px' : 'auto'};display:flex;flex-direction:column;justify-content:center;gap:6px">
-          <span class="lbl">Today</span>
-          <div class="big">${r.minutes}<small> / ${r.goal} min</small></div>
-          <span class="muted">${r.pages} pages read</span>${goal}
-        </div></section>`;
+      const r = s.reading, b = r.book, large = w.size === '2x2';
+      if (S.editing === 'book-new' || (S.editing === 'book-edit' && b)) return bookForm(S.editing === 'book-edit' ? b : null);
+      const main = b ? bookNow(b, r, large) : `<div class="rd-book">
+          <button class="bookcover blank" data-act="edit" data-v="book-new" aria-label="Add a book">+</button>
+          <div class="rd-info">${head('book', 'Reading')}
+            <div class="rd-title">What are you reading?</div>
+            <div class="rd-pace">Add a book to see how far you are and when you’ll finish it.</div>
+            <div class="rd-actions"><button class="btn primary" data-act="edit" data-v="book-new">Add a book</button></div></div></div>`;
+      return `<section class="card reading${large ? ' large' : ''}">
+        <div class="rd-left">${main}${large ? shelfCovers(r) : ''}</div>
+        <div class="rd-divider" aria-hidden="true"></div>${readingToday(r)}</section>`;
     },
 
     habits(s) {
@@ -203,7 +330,7 @@
         return `<div class="habit"><div class="line">
             ${check(h.done, 'habit.toggle', h.id, (h.done ? 'Not done: ' : 'Done: ') + h.name)}
             <span class="name" title="${esc(h.name)}">${esc(h.name)}${h.at ? ` <span class="muted">· ${esc(h.at)}</span>` : ''}</span>
-            <span class="tools"><button class="mini" data-act="edit" data-v="habit-${esc(h.id)}" aria-label="Edit ${esc(h.name)}">✎</button></span>
+            <span class="tools"><button class="shelfbook" data-act="edit" data-v="habit-${esc(h.id)}" aria-label="Edit ${esc(h.name)}">✎</button></span>
             <span class="streak" title="Days in a row">${h.streak}</span></div>
           <div class="thin"><span style="width:${clamp(h.streak / 30, 0, 1) * 100}%"></span></div></div>`;
       }).join('');
@@ -365,6 +492,9 @@
     // Keep what you were typing and where lists were scrolled across a redraw.
     const a = document.activeElement, key = a && a.dataset ? a.dataset.key : null;
     const typing = key ? { key, value: a.value, start: a.selectionStart, end: a.selectionEnd } : null;
+    // Every field changed by hand, not only the one with the cursor (forms have several).
+    const kept = {};
+    document.querySelectorAll('input[data-key]').forEach((f) => { if (f.value !== f.defaultValue) kept[f.dataset.key] = f.value; });
     const scrolls = {};
     document.querySelectorAll('[data-scroll]').forEach((el) => { scrolls[el.dataset.scroll] = el.scrollTop; });
     const gridTop = $('grid').scrollTop;
@@ -373,9 +503,18 @@
     document.body.classList.toggle('editing', S.edit);
     $('top').innerHTML = top();
     $('grid').innerHTML = grid();
+    // The water starts where it was and eases to its new level.
+    document.querySelectorAll('.wv[data-to]').forEach((g) => {
+      void g.getBoundingClientRect(); // commit the starting level first, so the change transitions
+      g.style.transform = `translateY(${g.dataset.to}px)`;
+    });
 
     $('grid').scrollTop = gridTop;
     document.querySelectorAll('[data-scroll]').forEach((el) => { el.scrollTop = scrolls[el.dataset.scroll] || 0; });
+    Object.entries(kept).forEach(([k, v]) => {
+      const f = k !== S.clearKey && document.querySelector(`input[data-key="${k}"]`);
+      if (f) f.value = v;
+    });
     const focusKey = S.focus || (typing && typing.key);
     const el = focusKey && document.querySelector(`[data-key="${focusKey}"]`);
     if (el) {
@@ -428,7 +567,22 @@
     week: (d) => { S.weekOffset = d.v === '0' ? 0 : S.weekOffset + Number(d.v); post('week.show', { offset: S.weekOffset }); },
     join: (d) => post('meeting.join', { id: d.id }),
     water: (d) => post('water.add', { delta: Number(d.v) }),
-    read: (d) => post('reading.add', { minutes: Number(d.min), pages: Number(d.pages) }),
+    read: (d) => post('reading.add', { minutes: Number(d.min), pages: Number(d.pages), id: d.id }),
+    'book.pick': (d) => post('book.pick', { id: d.id }),
+    'book.finish': (d) => { S.editing = null; post('book.finish', { id: d.id }); render(); },
+    'book.delete': (d) => {
+      if (S.confirm !== d.id) { S.confirm = d.id; render(); return; } // asks once more: the book and its progress go
+      S.confirm = null; S.editing = null;
+      post('book.delete', { id: d.id });
+      render();
+    },
+    'rgoal.by': (d) => post('goals.set', { readingBy: d.v }),
+    'rgoal.use': (d) => post('goals.set', { readingBy: 'pages', readingPages: Number(d.v) }),
+    'rgoal.save': () => {
+      const v = Number(val('goal-reading'));
+      if (Number.isFinite(v) && v > 0) post('goals.set', { [S.snap.reading.goalBy === 'pages' ? 'readingPages' : 'reading']: v });
+      S.editing = null; render();
+    },
     'note.toggle': (d) => post('note.toggle', { id: d.id }),
     'note.delete': (d) => post('note.delete', { id: d.id }),
     'habit.toggle': (d) => post('habit.toggle', { id: d.id }),
@@ -439,12 +593,17 @@
       S.editing = null; render();
     },
     'book.save': () => {
-      post('book.set', { title: val('book-title'), totalPages: Number(val('book-total')) || 0, currentPage: Number(val('book-page')) || 0 });
-      S.editing = null; render();
+      const title = val('bk-title').trim();
+      if (!title) { const f = document.querySelector('[data-key="bk-title"]'); if (f) f.focus(); return; }
+      const book = S.editing === 'book-edit' && S.snap.reading.book;
+      const details = { title, author: val('bk-author'), currentPage: Number(val('bk-page')) || 0,
+        totalPages: Number(val('bk-total')) || 0, finishBy: val('bk-by') };
+      post(book ? 'book.edit' : 'book.add', book ? { id: book.id, ...details } : details);
+      S.editing = null; S.confirm = null; render();
     },
     area: (d) => post('area.set', { index: Number(d.i), score: Number(d.v) }),
-    edit: (d) => { S.editing = d.v; S.focus = { 'goal-water': 'goal-water', 'goal-sleep': 'goal-sleep', 'goal-reading': 'goal-reading', book: 'book-title' }[d.v] || (d.v.startsWith('habit-') ? 'habit-name' : null); render(); },
-    cancel: () => { S.editing = null; render(); },
+    edit: (d) => { S.editing = d.v; S.focus = { 'goal-water': 'goal-water', 'goal-sleep': 'goal-sleep', 'goal-reading': 'goal-reading', 'book-new': 'bk-title', 'book-edit': 'bk-title' }[d.v] || (d.v.startsWith('habit-') ? 'habit-name' : null); render(); },
+    cancel: () => { S.editing = null; S.confirm = null; render(); },
     hide: (d) => setLayout(S.snap.widgets.map((w) => (w.id === d.id ? { ...w, visible: false } : w))),
     show: (d) => setLayout(S.snap.widgets.map((w) => (w.id === d.id ? { ...w, visible: true } : w))),
     move: (d) => move(d.id, Number(d.v)),
@@ -456,7 +615,12 @@
     'habit.add': (el) => { if (el.value.trim()) { post('habit.add', { name: el.value }); S.clearKey = el.dataset.key; el.value = ''; } },
     'habit.save': (el) => ACT['habit.save'](el.dataset),
     'area.rename': (el) => { post('area.rename', { index: Number(el.dataset.i), name: el.value }); S.editing = null; render(); },
-    book: () => ACT['book.save'](),
+    'book.save': () => ACT['book.save'](),
+    'book.page': (el) => {
+      if (el.value.trim() === '') return;
+      post('book.page', { id: el.dataset.id, page: Number(el.value) });
+      S.clearKey = el.dataset.key; el.value = '';
+    },
     goal: (el) => {
       const v = Number(el.value);
       if (Number.isFinite(v)) post('goals.set', { [el.dataset.v]: v });

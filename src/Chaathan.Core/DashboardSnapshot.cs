@@ -23,8 +23,19 @@ public sealed record DashboardInput(
 public sealed record DayValue(string Date, string Day, double Value, bool IsToday);
 public sealed record WaterView(int Today, int Goal, IReadOnlyList<DayValue> Week);
 public sealed record SleepView(string? Bed, string? Wake, double? Hours, double Goal, IReadOnlyList<DayValue> Week);
-public sealed record BookView(string Title, int TotalPages, int CurrentPage, int Percent);
-public sealed record ReadingView(int Minutes, int Pages, int Goal, BookView? Book);
+/// <summary>The book being read, with what it takes to finish it.</summary>
+/// <param name="Hue">The cover's colour, 0-359, the same for a book every time.</param>
+/// <param name="FinishBy">"yyyy-MM-dd" for the date field; <paramref name="FinishByText"/> is "Jan 31".</param>
+/// <param name="PagesADay">Pages a day still needed to finish by <paramref name="FinishBy"/>.</param>
+/// <param name="DaysLeft">Days to the end at the recent pace (or the pages goal); null when unknown.</param>
+public sealed record BookView(string Id, string Title, string Author, int TotalPages, int CurrentPage, int Percent,
+    int PagesLeft, int PagesToday, int Hue, bool AtEnd, string? FinishBy, string? FinishByText, int? PagesADay,
+    bool Overdue, int? DaysLeft);
+/// <summary>A book on the shelf (still reading) or among this year's finished ones.</summary>
+public sealed record ShelfBook(string Id, string Title, string Author, int Percent, int Hue, string? FinishedText);
+/// <param name="GoalBy">"minutes" or "pages": what <paramref name="Goal"/> and <paramref name="Done"/> count.</param>
+public sealed record ReadingView(int Minutes, int Pages, string GoalBy, int GoalMinutes, int GoalPages, int Goal, int Done,
+    BookView? Book, IReadOnlyList<ShelfBook> Shelf, IReadOnlyList<ShelfBook> Finished);
 public sealed record NoteView(string Id, string Text, bool Done);
 public sealed record HabitView(string Id, string Name, bool Done, int Streak, string? At);
 public sealed record MeetingView(string Id, string Subject, string Time, string EndTime, bool AllDay, string? Where,
@@ -75,9 +86,6 @@ public sealed record DashboardSnapshot(
 
         var week = Enumerable.Range(0, 7).Select(i => today.AddDays(i - 6)).ToList();
         var night = j.SleepOn(today);
-        var book = j.Book is { } b && b.Title.Length > 0
-            ? new BookView(b.Title, b.TotalPages, b.CurrentPage, (int)Math.Round(b.Progress * 100))
-            : null;
 
         var notes = j.LiveNotes
             .OrderBy(n => n.Done)
@@ -103,7 +111,7 @@ public sealed record DashboardSnapshot(
                 [.. week.Select(d => new DayValue(Iso(d), Letter(d), j.Glasses(d), d == today))]),
             Sleep: new SleepView(night?.Bed?.ToString("HH:mm", Inv), night?.Wake?.ToString("HH:mm", Inv), night?.Hours, goals.SleepHours,
                 [.. week.Select(d => new DayValue(Iso(d), Letter(d), j.SleepOn(d)?.Hours ?? 0, d == today))]),
-            Reading: new ReadingView(j.ReadingMinutes(today), j.ReadingPages(today), goals.ReadingMinutes, book),
+            Reading: BuildReading(j, today),
             Notes: notes,
             Habits: habits,
             Meetings: BuildMeetings(input, today),
@@ -116,6 +124,51 @@ public sealed record DashboardSnapshot(
                 return new WidgetView(p.Id, kind.Tab, kind.Label, p.Size, kind.Sizes, p.Visible, p.Order);
             })],
             Hotkey: input.Settings.Hotkey);
+    }
+
+    private static ReadingView BuildReading(Journal j, DateOnly today)
+    {
+        var goals = j.Goals;
+        var byPages = goals.ReadingBy == ReadingGoal.Pages;
+        int minutes = j.ReadingMinutes(today), pages = j.ReadingPages(today);
+        var current = j.CurrentBook;
+
+        BookView? book = null;
+        if (current is { } b)
+        {
+            int? pagesADay = null;
+            var overdue = false;
+            if (b.FinishBy is { } by && b.TotalPages > 0 && !b.AtEnd)
+            {
+                // Today counts as one of the days left, and today's pages are already off the total.
+                var daysLeft = by.DayNumber - today.DayNumber + 1;
+                overdue = daysLeft <= 0;
+                pagesADay = overdue ? b.PagesLeft : (int)Math.Ceiling((double)(b.PagesLeft + j.PagesIn(b.Id, today)) / daysLeft);
+            }
+            var pace = j.PagesPerDay(today);
+            if (pace <= 0 && byPages) pace = goals.ReadingPages;
+            int? days = b.TotalPages > 0 && !b.AtEnd && pace > 0 ? (int)Math.Ceiling(b.PagesLeft / pace) : null;
+            book = new BookView(b.Id.ToString(), b.Title, b.Author, b.TotalPages, b.CurrentPage, Percent(b),
+                b.PagesLeft, j.PagesIn(b.Id, today), Hue(b.Id), b.AtEnd,
+                b.FinishBy?.ToString("yyyy-MM-dd", Inv), b.FinishBy?.ToString(b.FinishBy?.Year == today.Year ? "MMM d" : "MMM d, yyyy", Inv),
+                pagesADay, overdue, days);
+        }
+
+        var shelf = j.Shelf.Skip(1).Select(s => new ShelfBook(s.Id.ToString(), s.Title, s.Author, Percent(s), Hue(s.Id), null)).ToList();
+        var finished = j.FinishedIn(today.Year)
+            .Select(f => new ShelfBook(f.Id.ToString(), f.Title, f.Author, 100, Hue(f.Id), f.Finished?.ToString("MMM d", Inv)))
+            .ToList();
+        return new ReadingView(minutes, pages, byPages ? "pages" : "minutes", goals.ReadingMinutes, goals.ReadingPages,
+            byPages ? goals.ReadingPages : goals.ReadingMinutes, byPages ? pages : minutes, book, shelf, finished);
+
+        static int Percent(Book b) => (int)Math.Round(b.Progress * 100);
+    }
+
+    /// <summary>A cover colour from the book's id: fixed for the book, different between books.</summary>
+    internal static int Hue(Guid id)
+    {
+        var bytes = id.ToByteArray();
+        return (bytes[0] << 8 | bytes[1]) % 360;
     }
 
     private static MeetingsView BuildMeetings(DashboardInput input, DateOnly today)

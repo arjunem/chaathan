@@ -42,7 +42,7 @@ Year, six other themes and the widget edit mode.
 | | Notes (checklist) | 1×2, 2×1, 2×2 |
 | | Water (glasses vs goal, −/+) | 1×1, 2×1, 2×2 |
 | | Sleep (bed and wake time, week bars) | 1×1, 2×1, 2×2 |
-| | Reading (book, pages, minutes) | 2×1, 2×2 |
+| | Reading (books, pages, minutes) | 2×1, 2×2 |
 | | Habits (ticks and streaks) | 1×2, 2×1, 2×2 |
 | Week | Week calendar (Google meetings and habits that have a time) | 4×2, 3×2 |
 | | The week in numbers | 4×1, 2×2 |
@@ -92,8 +92,12 @@ src/Chaathan.App/         opens the window (tray, hotkey, voice), passes in meet
 The page sends these to C#:
 
 - `ready` and `close`.
-- **Water, sleep and reading:** `water.add {delta}`, `sleep.set {bed, wake}`,
-  `reading.add {minutes, pages}` and `book.set {title, totalPages, currentPage}`.
+- **Water and sleep:** `water.add {delta}` and `sleep.set {bed, wake}`.
+- **Reading:** `reading.add {minutes, pages, id?}` (pages go to the book `id`, or the current one),
+  `book.page {id, page}` ("I'm on page N": the difference is logged as today's reading),
+  `book.add` and `book.edit {id}` with `{title, author, currentPage, totalPages, finishBy}`,
+  `book.pick {id}`, `book.finish {id}` and `book.delete {id}`.
+  `goals.set` takes `readingBy` (`minutes` or `pages`), `reading` (minutes) and `readingPages`.
 - **Notes:** `note.add {text}`, `note.toggle {id}` and `note.delete {id}`.
 - **Habits:** `habit.add {name}`, `habit.toggle {id}`, `habit.rename {id, name}` and `habit.delete {id}`.
 - **Life areas:** `area.set {index, score}` and `area.rename {index, name}`.
@@ -111,10 +115,15 @@ It is built so that two PCs can be merged later:
 - Every item has a fixed id, `UpdatedAt` (UTC) and the `DeviceId` that changed it last.
 - **Water and reading** are stored as one entry per change (`+1` glass, `+10` minutes), not as
   totals. A day's total is the sum, so entries from two PCs simply add up.
-- **Sleep, habit ticks, life-area scores, goals and the book** keep one value per item. The
+- **Sleep, habit ticks, life-area scores and goals** keep one value per item. The
   newest `UpdatedAt` wins.
-- **Notes and habits** are never removed: deleting sets `Deleted` and keeps the item, so a
-  merge can't bring it back.
+- **Books** are a list merged by id, newest winning. The book shown is the one still being read
+  with the latest `PickedAt`; picking a book always puts it ahead of the current one, even when
+  another device's clock is ahead. Reading entries carry the `BookId` their pages were in.
+- **Notes, habits and books** are never removed: deleting sets `Deleted` and keeps the item (a
+  deleted book's title and author are cleared), so a merge can't bring it back.
+- Version 2 journals kept a single `Book`, with no author. Loading one moves it to `Books` and
+  splits "Deep Work by Cal Newport" into the title and the author.
 - `Journal.Merge(other)` follows those rules and is unit tested. Nothing calls it yet: the
   transport (a OneDrive folder, Google Drive's hidden app folder or a backend) is a later choice.
 - Everything goes through `IJournalStore` (`JournalStore` saves the JSON file), so the storage

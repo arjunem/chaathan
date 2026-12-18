@@ -158,11 +158,153 @@ public sealed class JournalTests : IDisposable
     public void Reading_pages_move_the_book_on_and_stop_at_its_end()
     {
         var j = new Journal();
-        j.SetBook(At(Noon), "Atomic Habits", 320, 300);
+        var book = j.AddBook(At(Noon), "Atomic Habits", "James Clear", 320, 300, null)!;
         j.AddReading(At(Noon), 20, 30);
-        Assert.Equal(320, j.Book!.CurrentPage);
-        Assert.Equal(30, j.ReadingPages(Today));
-        Assert.Equal(1, j.Book.Progress);
+        Assert.Equal(320, book.CurrentPage);
+        Assert.Equal(20, j.ReadingPages(Today)); // only the 20 pages the book had left
+        Assert.Equal(20, j.PagesIn(book.Id, Today));
+        Assert.Equal(1, book.Progress);
+        Assert.True(book.AtEnd);
+    }
+
+    [Fact]
+    public void A_new_book_needs_a_title_and_becomes_the_current_one()
+    {
+        var j = new Journal();
+        Assert.Null(j.AddBook(At(Noon), "   ", "Someone", 100, 0, null));
+        var first = j.AddBook(At(Noon), "Deep Work", "Cal Newport", 296, 5, null)!;
+        var second = j.AddBook(At(Noon.AddMinutes(1)), "Sapiens", "", 443, 0, null)!;
+        Assert.Equal(second, j.CurrentBook);
+        Assert.Equal([second, first], j.Shelf);
+        Assert.Equal("Cal Newport", first.Author);
+    }
+
+    [Fact]
+    public void Picking_a_book_makes_it_current_and_finishing_moves_to_the_next()
+    {
+        var j = new Journal();
+        var a = j.AddBook(At(Noon), "A", "", 100, 0, null)!;
+        var b = j.AddBook(At(Noon.AddMinutes(1)), "B", "", 100, 0, null)!;
+        Assert.True(j.PickBook(At(Noon.AddMinutes(2)), a.Id));
+        Assert.False(j.PickBook(At(Noon.AddMinutes(3)), a.Id)); // already current
+        Assert.Equal(a, j.CurrentBook);
+
+        Assert.True(j.FinishBook(At(Noon.AddMinutes(4)), a.Id));
+        Assert.Equal(100, a.CurrentPage);
+        Assert.Equal(Today, a.Finished);
+        Assert.Equal(b, j.CurrentBook);
+        Assert.Equal([a], j.FinishedIn(2026));
+        Assert.False(j.PickBook(At(Noon.AddMinutes(5)), a.Id)); // finished books aren't picked
+    }
+
+    [Fact]
+    public void Being_on_a_page_logs_the_pages_read_since()
+    {
+        var j = new Journal();
+        var book = j.AddBook(At(Noon), "Deep Work", "Cal Newport", 296, 5, null)!;
+        Assert.True(j.SetPage(At(Noon), book.Id, 25));
+        Assert.Equal(25, book.CurrentPage);
+        Assert.Equal(20, j.PagesIn(book.Id, Today));
+
+        // A typo and its fix cancel out.
+        j.SetPage(At(Noon), book.Id, 250);
+        j.SetPage(At(Noon), book.Id, 30);
+        Assert.Equal(25, j.PagesIn(book.Id, Today));
+
+        // Going back before today's start is a correction: today's count stops at 0.
+        j.SetPage(At(Noon), book.Id, 1);
+        Assert.Equal(0, j.PagesIn(book.Id, Today));
+        Assert.Equal(1, book.CurrentPage);
+
+        Assert.False(j.SetPage(At(Noon), book.Id, 1)); // no change
+        j.SetPage(At(Noon), book.Id, 9999);
+        Assert.Equal(296, book.CurrentPage); // never past the end
+    }
+
+    [Fact]
+    public void Pages_go_to_the_book_they_were_read_in()
+    {
+        var j = new Journal();
+        var a = j.AddBook(At(Noon), "A", "", 100, 0, null)!;
+        var b = j.AddBook(At(Noon.AddMinutes(1)), "B", "", 100, 0, null)!;
+        j.AddReading(At(Noon), 0, 10, a.Id);
+        j.AddReading(At(Noon), 0, 4); // the current book: B
+        Assert.Equal((10, 4), (a.CurrentPage, b.CurrentPage));
+        Assert.Equal(14, j.ReadingPages(Today));
+        j.AddReading(At(Noon), 0, -50, a.Id); // only today's 10 can be taken back
+        Assert.Equal(0, a.CurrentPage);
+        Assert.Equal(4, j.ReadingPages(Today));
+    }
+
+    [Fact]
+    public void Editing_a_book_fixes_it_without_logging_reading()
+    {
+        var j = new Journal();
+        var book = j.AddBook(At(Noon), "Deep Wrok", "", 0, 0, null)!;
+        Assert.True(j.EditBook(At(Noon), book.Id, "Deep Work", "Cal Newport", 296, 120, new DateOnly(2027, 1, 31)));
+        Assert.Equal(("Deep Work", "Cal Newport", 296, 120), (book.Title, book.Author, book.TotalPages, book.CurrentPage));
+        Assert.Equal(new DateOnly(2027, 1, 31), book.FinishBy);
+        Assert.Equal(0, j.ReadingPages(Today));
+        Assert.False(j.EditBook(At(Noon), book.Id, "", "x", 1, 1, null));
+    }
+
+    [Fact]
+    public void A_deleted_book_stays_deleted_after_a_merge()
+    {
+        var pc = new Journal();
+        var book = pc.AddBook(At(Noon), "Secret diary", "Me", 100, 0, null)!;
+        var laptop = new Journal();
+        laptop.Merge(pc);
+        pc.DeleteBook(At(Noon.AddMinutes(1)), book.Id);
+        Assert.Equal("", pc.Books.Single().Title); // nothing of it is kept
+
+        laptop.Merge(pc);
+        pc.Merge(laptop);
+        Assert.Empty(pc.Shelf);
+        Assert.Empty(laptop.Shelf);
+    }
+
+    [Theory]
+    [InlineData("Deep Work By Cal Newport", "Deep Work", "Cal Newport")]
+    [InlineData("Stand by Me", "Stand", "Me")]
+    [InlineData("Atomic Habits", "Atomic Habits", "")]
+    [InlineData("By the Book", "By the Book", "")]
+    [InlineData("Killing time by the river near the old mill house", "Killing time by the river near the old mill house", "")]
+    public void An_old_title_is_split_into_title_and_author(string text, string title, string author)
+    {
+        Assert.Equal((title, author), Journal.SplitByline(text));
+    }
+
+    [Fact]
+    public void The_one_book_of_an_old_journal_moves_to_the_shelf()
+    {
+        File.WriteAllText(Path.Combine(_folder, "journal.json"), """
+            { "Version": 2, "Book": { "Id": "11111111-2222-3333-4444-555555555555", "Title": "Deep Work By Cal Newport",
+              "TotalPages": 0, "CurrentPage": 5, "UpdatedAt": "2026-12-18T10:00:00Z", "DeviceId": "pc1" } }
+            """);
+        var store = new JournalStore(_folder);
+        var j = store.Load();
+        var book = Assert.Single(j.Books);
+        Assert.Equal(("Deep Work", "Cal Newport", 5), (book.Title, book.Author, book.CurrentPage));
+        Assert.Equal(book, j.CurrentBook);
+        Assert.Null(j.OldBook);
+        Assert.Equal(Journal.CurrentVersion, j.Version);
+
+        store.Save(j);
+        Assert.DoesNotContain("\"Book\":", File.ReadAllText(store.FilePath));
+        Assert.Single(store.Load().Books); // loading again doesn't add it twice
+    }
+
+    [Fact]
+    public void A_pages_goal_scores_the_day_by_pages()
+    {
+        var j = new Journal();
+        j.Goals.ReadingBy = ReadingGoal.Pages;
+        j.Goals.ReadingPages = 10;
+        j.AddReading(At(Noon), 0, 10);
+        var byPages = j.DayScore(Today);
+        j.Goals.ReadingBy = ReadingGoal.Minutes;
+        Assert.True(byPages > j.DayScore(Today));
     }
 
     [Fact]
