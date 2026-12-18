@@ -52,10 +52,11 @@ internal sealed class DashboardHost : IDashboardHost
         Changed?.Invoke();
     }
 
-    public DashboardSnapshot Build(int weekOffset) =>
+    public DashboardSnapshot Build(int weekOffset, DateOnly? day = null) =>
         DashboardSnapshot.Build(new DashboardInput(
             Journal, _settings.Dashboard, DateTime.Now, Info(), _meetings.Meetings,
-            weekOffset, Week(weekOffset), Week(weekOffset - 1)));
+            weekOffset, Week(weekOffset), Week(weekOffset - 1),
+            day, day is { } d ? Week(OffsetOf(d)) : null));
 
     public CommandResult Handle(string message)
     {
@@ -81,14 +82,23 @@ internal sealed class DashboardHost : IDashboardHost
 
     public async Task LoadWeekAsync(int weekOffset)
     {
-        foreach (var offset in new[] { weekOffset, weekOffset - 1 })
-        {
-            if (_weeks.TryGetValue(offset, out var cached) && DateTime.Now - cached.ReadAt < WeekCacheAge) continue;
-            var monday = Core.Journal.WeekStart(DateOnly.FromDateTime(DateTime.Now)).AddDays(7 * offset).ToDateTime(TimeOnly.MinValue);
-            if (await _meetings.FetchRangeAsync(monday, monday.AddDays(7)) is { } read)
-                _weeks[offset] = (DateTime.Now, read);
-        }
+        await LoadOffsetAsync(weekOffset);
+        await LoadOffsetAsync(weekOffset - 1);
     }
+
+    public Task LoadDayAsync(DateOnly day) => LoadOffsetAsync(OffsetOf(day));
+
+    private async Task LoadOffsetAsync(int offset)
+    {
+        if (_weeks.TryGetValue(offset, out var cached) && DateTime.Now - cached.ReadAt < WeekCacheAge) return;
+        var monday = Core.Journal.WeekStart(DateOnly.FromDateTime(DateTime.Now)).AddDays(7 * offset).ToDateTime(TimeOnly.MinValue);
+        if (await _meetings.FetchRangeAsync(monday, monday.AddDays(7)) is { } read)
+            _weeks[offset] = (DateTime.Now, read);
+    }
+
+    /// <summary>Weeks from this one to the one holding <paramref name="day"/>.</summary>
+    private static int OffsetOf(DateOnly day) =>
+        (Core.Journal.WeekStart(day).DayNumber - Core.Journal.WeekStart(DateOnly.FromDateTime(DateTime.Now)).DayNumber) / 7;
 
     public void Log(string line) => App.Log(line);
 

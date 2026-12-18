@@ -102,6 +102,11 @@ The page sends these to C#:
 - **Habits:** `habit.add {name}`, `habit.toggle {id}`, `habit.rename {id, name}` and `habit.delete {id}`.
 - **Life areas:** `area.set {index, score}` and `area.rename {index, name}`.
 - **Meetings and week:** `meeting.join {id}` and `week.show {offset}`, which reads that week's meetings.
+- **One day:** `day.show {date}` opens a day's details ("yyyy-MM-dd", at most a year from today) and
+  reads the meetings of its week; an empty or missing date closes them. Clicking a date in the
+  Calendar or a square in the Year heatmap sends it. The panel shows that day's water, sleep,
+  reading (book by book), habits, notes added or ticked off, meetings and the share of goals met;
+  ← and → step a day, Esc closes. It only shows: logging still happens on the Today cards.
 - **Layout and look:** `layout.set {widgets}` and `look.set {theme, shade, hue}`.
 
 C# sends the page one message, `snapshot` with the whole state. It sends it again after every

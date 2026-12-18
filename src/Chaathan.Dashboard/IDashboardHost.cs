@@ -5,8 +5,9 @@ namespace Chaathan.Dashboard;
 /// <summary>What the dashboard window needs from the app. Everything runs on the UI thread.</summary>
 public interface IDashboardHost
 {
-    /// <summary>What the page shows now, with the given week (0 = this week) on the Week tab.</summary>
-    DashboardSnapshot Build(int weekOffset);
+    /// <summary>What the page shows now, with the given week (0 = this week) on the Week tab
+    /// and, when <paramref name="day"/> is given, that day's details open.</summary>
+    DashboardSnapshot Build(int weekOffset, DateOnly? day = null);
 
     /// <summary>Applies a message from the page (checked by <see cref="DashboardCommands"/>) and saves.</summary>
     CommandResult Handle(string message);
@@ -16,6 +17,9 @@ public interface IDashboardHost
 
     /// <summary>Reads that week's meetings (and the week before, for the change in hours).</summary>
     Task LoadWeekAsync(int weekOffset);
+
+    /// <summary>Reads the meetings of the week holding <paramref name="day"/>.</summary>
+    Task LoadDayAsync(DateOnly day);
 
     /// <summary>Something the page shows changed outside it, e.g. a glass counted from Chaathan's bubble.</summary>
     event Action? Changed;

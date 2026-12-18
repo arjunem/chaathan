@@ -37,6 +37,7 @@ public sealed class DashboardWindow : Window
     private readonly Grid _root = new();
     private WebView2? _web;
     private int _weekOffset;
+    private DateOnly? _day; // the day opened from the calendar, if any
     private bool _ready;
     /// <summary>Floating rather than full screen.</summary>
     private bool _floating;
@@ -190,6 +191,15 @@ public sealed class DashboardWindow : Window
                 await _host.LoadWeekAsync(_weekOffset);
                 Send();
                 break;
+            case CommandEffect.ShowDay:
+                _day = result.Day;
+                Send();
+                if (_day is { } day)
+                {
+                    await _host.LoadDayAsync(day);
+                    if (_day == day) Send(); // unless another day was opened meanwhile
+                }
+                break;
             case CommandEffect.Close:
                 Close();
                 break;
@@ -204,7 +214,7 @@ public sealed class DashboardWindow : Window
         if (!_ready || _web?.CoreWebView2 is not { } core) return;
         try
         {
-            var json = JsonSerializer.Serialize(new { type = "snapshot", data = _host.Build(_weekOffset) }, Json);
+            var json = JsonSerializer.Serialize(new { type = "snapshot", data = _host.Build(_weekOffset, _day) }, Json);
             core.PostWebMessageAsJson(json);
         }
         catch (Exception ex) when (ex is InvalidOperationException or COMException)

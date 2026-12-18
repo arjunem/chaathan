@@ -18,7 +18,22 @@ public sealed record DashboardInput(
     IReadOnlyList<Meeting> Upcoming,
     int WeekOffset = 0,
     IReadOnlyList<Meeting>? WeekMeetings = null,
-    IReadOnlyList<Meeting>? LastWeekMeetings = null);
+    IReadOnlyList<Meeting>? LastWeekMeetings = null,
+    DateOnly? Day = null,
+    IReadOnlyList<Meeting>? DayMeetings = null);
+
+/// <summary>One day opened from the calendar or the heatmap.</summary>
+/// <param name="When">"Today", "Yesterday", "3 days ago", "Tomorrow", "in 5 days".</param>
+/// <param name="Percent">How much of the day's goals were met; null for a day still to come.</param>
+/// <param name="MeetingsState">ready, loading (being read) or off (no calendar connected).</param>
+/// <param name="Prev">The day before, "yyyy-MM-dd", or null at the edge of the year kept.</param>
+public sealed record DayView(string Date, string Title, string When, bool IsToday, bool IsFuture, int? Percent,
+    int Water, int WaterGoal, string? Bed, string? Wake, double? SleepHours, double SleepGoal,
+    int ReadingMinutes, int ReadingPages, string ReadingGoalBy, int ReadingGoal, IReadOnlyList<DayBookView> Books,
+    IReadOnlyList<DayHabitView> Habits, IReadOnlyList<string> NotesDone, IReadOnlyList<string> NotesAdded,
+    string MeetingsState, IReadOnlyList<MeetingView> Meetings, string? Prev, string? Next);
+public sealed record DayBookView(string Title, int Hue, int Pages, int Minutes);
+public sealed record DayHabitView(string Name, bool Done);
 
 public sealed record DayValue(string Date, string Day, double Value, bool IsToday);
 public sealed record WaterView(int Today, int Goal, IReadOnlyList<DayValue> Week);
@@ -34,8 +49,11 @@ public sealed record BookView(string Id, string Title, string Author, int TotalP
 /// <summary>A book on the shelf (still reading) or among this year's finished ones.</summary>
 public sealed record ShelfBook(string Id, string Title, string Author, int Percent, int Hue, string? FinishedText);
 /// <param name="GoalBy">"minutes" or "pages": what <paramref name="Goal"/> and <paramref name="Done"/> count.</param>
+/// <param name="Position">Where <paramref name="Book"/> is among the books being read, from 1, in the order they were added (by title within a day).</param>
+/// <param name="Prev">The book before it in that order, wrapping round; null when only one book is being read.</param>
 public sealed record ReadingView(int Minutes, int Pages, string GoalBy, int GoalMinutes, int GoalPages, int Goal, int Done,
-    BookView? Book, IReadOnlyList<ShelfBook> Shelf, IReadOnlyList<ShelfBook> Finished);
+    BookView? Book, IReadOnlyList<ShelfBook> Shelf, IReadOnlyList<ShelfBook> Finished,
+    int Position = 0, int Count = 0, ShelfBook? Prev = null, ShelfBook? Next = null);
 public sealed record NoteView(string Id, string Text, bool Done);
 public sealed record HabitView(string Id, string Name, bool Done, int Streak, string? At);
 public sealed record MeetingView(string Id, string Subject, string Time, string EndTime, bool AllDay, string? Where,
@@ -73,7 +91,8 @@ public sealed record DashboardSnapshot(
     YearView Year,
     LookView Look,
     IReadOnlyList<WidgetView> Widgets,
-    string Hotkey)
+    string Hotkey,
+    DayView? Day = null)
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -123,7 +142,58 @@ public sealed record DashboardSnapshot(
                 var kind = WidgetCatalog.Find(p.Id)!;
                 return new WidgetView(p.Id, kind.Tab, kind.Label, p.Size, kind.Sizes, p.Visible, p.Order);
             })],
-            Hotkey: input.Settings.Hotkey);
+            Hotkey: input.Settings.Hotkey,
+            Day: input.Day is { } day ? BuildDay(input, day, today) : null);
+    }
+
+    private static DayView BuildDay(DashboardInput input, DateOnly day, DateOnly today)
+    {
+        var j = input.Journal;
+        var goals = j.Goals;
+        var future = day > today;
+        var gap = day.DayNumber - today.DayNumber;
+        var when = gap switch
+        {
+            0 => "Today",
+            -1 => "Yesterday",
+            1 => "Tomorrow",
+            < 0 => $"{-gap} days ago",
+            _ => $"in {gap} days",
+        };
+        var night = j.SleepOn(day);
+        var byPages = goals.ReadingBy == ReadingGoal.Pages;
+
+        // What was read that day, book by book; reading logged without a book is left in the totals only.
+        var books = j.Reading.Where(r => r.Date == day && r.BookId is not null)
+            .GroupBy(r => r.BookId!.Value)
+            .Select(g => (Book: j.Books.FirstOrDefault(b => b.Id == g.Key), Pages: g.Sum(r => r.Pages), Minutes: g.Sum(r => r.Minutes)))
+            .Where(x => x.Book is { Deleted: false } && (x.Pages > 0 || x.Minutes > 0))
+            .Select(x => new DayBookView(x.Book!.Title, Hue(x.Book.Id), Math.Max(0, x.Pages), Math.Max(0, x.Minutes)))
+            .ToList();
+
+        var from = day.ToDateTime(TimeOnly.MinValue);
+        var to = from.AddDays(1);
+        bool On(DateTime t) => t >= from && t < to;
+        var notesDone = j.LiveNotes.Where(n => n.Done && n.DoneAt is { } at && On(at)).OrderBy(n => n.DoneAt).Select(n => n.Text).ToList();
+        var notesAdded = j.LiveNotes.Where(n => On(n.Created)).OrderBy(n => n.Created).Select(n => n.Text).ToList();
+
+        // The Week tab's read of that week, or the meetings the app keeps for today and tomorrow.
+        var source = input.DayMeetings ?? (gap is 0 or 1 && input.Meetings.State == "ready" ? input.Upcoming : null);
+        var state = source is not null ? "ready" : input.Meetings.State is "ready" or "loading" ? "loading" : "off";
+        var meetings = (source ?? [])
+            .Where(m => !m.IsCancelled && !m.Declined && m.Start < to && m.End > from)
+            .OrderBy(m => !m.IsAllDay).ThenBy(m => m.Start)
+            .Select(m => View(m, input.Now) with { Time = m.IsAllDay ? "All day" : m.Start.ToString("HH:mm", Inv) })
+            .ToList();
+
+        return new DayView(Iso(day), day.ToString(day.Year == today.Year ? "dddd, MMMM d" : "dddd, MMMM d, yyyy", Inv), when,
+            day == today, future, future ? null : (int)Math.Round(j.DayScore(day) * 100),
+            j.Glasses(day), goals.WaterGlasses, night?.Bed?.ToString("HH:mm", Inv), night?.Wake?.ToString("HH:mm", Inv), night?.Hours, goals.SleepHours,
+            j.ReadingMinutes(day), j.ReadingPages(day), byPages ? "pages" : "minutes", byPages ? goals.ReadingPages : goals.ReadingMinutes, books,
+            future ? [] : [.. j.LiveHabits.Select(h => new DayHabitView(h.Name, j.IsDone(h, day)))],
+            notesDone, notesAdded, state, meetings,
+            -gap < CommandResult.DayRange ? Iso(day.AddDays(-1)) : null,
+            gap < CommandResult.DayRange ? Iso(day.AddDays(1)) : null);
     }
 
     private static ReadingView BuildReading(Journal j, DateOnly today)
@@ -154,14 +224,27 @@ public sealed record DashboardSnapshot(
                 pagesADay, overdue, days);
         }
 
-        var shelf = j.Shelf.Skip(1).Select(s => new ShelfBook(s.Id.ToString(), s.Title, s.Author, Percent(s), Hue(s.Id), null)).ToList();
+        var shelf = j.Shelf.Skip(1).Select(View).ToList();
         var finished = j.FinishedIn(today.Year)
             .Select(f => new ShelfBook(f.Id.ToString(), f.Title, f.Author, 100, Hue(f.Id), f.Finished?.ToString("MMM d", Inv)))
             .ToList();
+
+        // ‹ › step through the books in the order they were added, so the order doesn't change as you switch.
+        // Added is a day, so books added the same day go by title.
+        var ordered = j.Shelf.OrderBy(s => s.Added).ThenBy(s => s.Title, StringComparer.CurrentCultureIgnoreCase).ThenBy(s => s.Id).ToList();
+        var at = current is null ? -1 : ordered.FindIndex(s => s.Id == current.Id);
+        ShelfBook? prev = null, next = null;
+        if (at >= 0 && ordered.Count > 1)
+        {
+            prev = View(ordered[(at - 1 + ordered.Count) % ordered.Count]);
+            next = View(ordered[(at + 1) % ordered.Count]);
+        }
         return new ReadingView(minutes, pages, byPages ? "pages" : "minutes", goals.ReadingMinutes, goals.ReadingPages,
-            byPages ? goals.ReadingPages : goals.ReadingMinutes, byPages ? pages : minutes, book, shelf, finished);
+            byPages ? goals.ReadingPages : goals.ReadingMinutes, byPages ? pages : minutes, book, shelf, finished,
+            at + 1, ordered.Count, prev, next);
 
         static int Percent(Book b) => (int)Math.Round(b.Progress * 100);
+        static ShelfBook View(Book s) => new(s.Id.ToString(), s.Title, s.Author, Percent(s), Hue(s.Id), null);
     }
 
     /// <summary>A cover colour from the book's id: fixed for the book, different between books.</summary>

@@ -345,6 +345,96 @@ public sealed class DashboardTests
     }
 
     [Fact]
+    public void Day_show_opens_a_day_within_a_year_and_closes_with_no_date()
+    {
+        var (j, s) = (new Journal(), new DashboardSettings());
+        Assert.Equal(new CommandResult(CommandEffect.ShowDay, Day: new DateOnly(2026, 12, 15)), Send(j, s, new { type = "day.show", date = "2026-12-15" }));
+        Assert.Equal(new CommandResult(CommandEffect.ShowDay), Send(j, s, new { type = "day.show", date = "" }));
+        Assert.Equal(new CommandResult(CommandEffect.ShowDay), Send(j, s, new { type = "day.show" }));
+        Assert.Equal(CommandEffect.None, Send(j, s, new { type = "day.show", date = "2020-01-01" }).Effect); // older than the journal keeps
+        Assert.Equal(CommandEffect.None, Send(j, s, new { type = "day.show", date = "15/12/2026" }).Effect);
+    }
+
+    [Fact]
+    public void A_past_day_shows_what_was_logged_that_day()
+    {
+        var j = new Journal();
+        var day = Today.AddDays(-3);
+        var then = new Change("pc1", day.ToDateTime(new TimeOnly(9, 0)));
+        j.AddWater(then, 5);
+        j.SetSleep(then, day, new TimeOnly(23, 0), new TimeOnly(6, 30));
+        var book = j.AddBook(then, "Deep Work", "Cal Newport", 300, 0, null)!;
+        j.AddReading(then, 20, 12, book.Id);
+        j.ToggleHabit(then, j.LiveHabits.First().Id, day);
+        var note = j.AddNote(then, "Call the bank")!;
+        j.ToggleNote(new Change("pc1", day.ToDateTime(new TimeOnly(17, 0))), note.Id);
+        j.AddNote(C, "Added today, not then");
+        j.AddWater(C, 2); // today's glasses stay out of it
+
+        var meetings = new List<Meeting>
+        {
+            new("w1", "Planning", T(15, 11), T(15, 12)),
+            new("w2", "Other day", T(16, 11), T(16, 12)),
+        };
+        var d = DashboardSnapshot.Build(new DashboardInput(j, new DashboardSettings(), Now, new MeetingsInfo("ready", null, null, Now), [],
+            Day: day, DayMeetings: meetings)).Day!;
+
+        Assert.Equal(("2026-12-15", "Tuesday, December 15", "3 days ago"), (d.Date, d.Title, d.When));
+        Assert.False(d.IsFuture);
+        Assert.Equal((5, "23:00", "06:30", 7.5), (d.Water, d.Bed, d.Wake, d.SleepHours));
+        Assert.Equal((20, 12), (d.ReadingMinutes, d.ReadingPages));
+        Assert.Equal(("Deep Work", 12, 20), (Assert.Single(d.Books).Title, d.Books[0].Pages, d.Books[0].Minutes));
+        Assert.Equal(2, d.Habits.Count(h => h.Done)); // the one ticked, and "Read before bed" from the reading
+        Assert.Equal(["Call the bank"], d.NotesDone);
+        Assert.Equal(["Call the bank"], d.NotesAdded);
+        Assert.Equal(("ready", "Planning", "11:00"), (d.MeetingsState, Assert.Single(d.Meetings).Subject, d.Meetings[0].Time));
+        Assert.Equal(("2026-12-14", "2026-12-16"), (d.Prev, d.Next));
+        Assert.InRange(d.Percent!.Value, 1, 100);
+    }
+
+    [Fact]
+    public void A_day_to_come_has_no_score_and_waits_for_its_meetings()
+    {
+        var day = Today.AddDays(9);
+        var d = DashboardSnapshot.Build(new DashboardInput(new Journal(), new DashboardSettings(), Now, new MeetingsInfo("ready", null, null, Now), [],
+            Day: day)).Day!;
+        Assert.True(d.IsFuture);
+        Assert.Null(d.Percent);
+        Assert.Empty(d.Habits);
+        Assert.Equal(("in 9 days", "loading"), (d.When, d.MeetingsState));
+
+        var off = DashboardSnapshot.Build(new DashboardInput(new Journal(), new DashboardSettings(), Now, new MeetingsInfo("setup", null, null, null), [],
+            Day: Today.AddDays(-CommandResult.DayRange))).Day!;
+        Assert.Equal("off", off.MeetingsState);
+        Assert.Null(off.Prev); // the edge of the year kept
+    }
+
+    [Fact]
+    public void The_book_arrows_keep_the_order_the_books_were_added_in()
+    {
+        var j = new Journal();
+        var c = j.AddBook(new Change("pc1", Now.AddMinutes(-10)), "C", "", 100, 0, null)!;
+        var b = j.AddBook(new Change("pc1", Now.AddMinutes(-20)), "B", "", 100, 0, null)!;
+        var a = j.AddBook(new Change("pc1", Now.AddDays(-3)), "A", "", 100, 0, null)!; // added first, by date
+        ReadingView Read() => DashboardSnapshot.Build(new DashboardInput(j, new DashboardSettings(), Now, new MeetingsInfo("setup", null, null, null), [], 0)).Reading;
+
+        j.PickBook(new Change("pc1", Now), a.Id);
+        var r = Read();
+        Assert.Equal((1, 3, "C", "B"), (r.Position, r.Count, r.Prev!.Title, r.Next!.Title)); // wraps round
+
+        j.PickBook(new Change("pc1", Now.AddMinutes(1)), b.Id); // › from A
+        r = Read();
+        Assert.Equal((2, "A", "C"), (r.Position, r.Prev!.Title, r.Next!.Title)); // › goes on to C, not back to A
+
+        j.FinishBook(new Change("pc1", Now.AddMinutes(2)), b.Id);
+        j.FinishBook(new Change("pc1", Now.AddMinutes(3)), c.Id);
+        r = Read();
+        Assert.Equal((1, 1), (r.Position, r.Count));
+        Assert.Null(r.Prev);
+        Assert.Null(r.Next);
+    }
+
+    [Fact]
     public void A_missed_finish_date_is_overdue()
     {
         var j = new Journal();

@@ -82,22 +82,31 @@
 
     const edit = `<button class="btn small icon" data-act="edit" data-v="book-edit" aria-label="Edit ${esc(b.title)}" title="Edit book">${ICON.pen}</button>`;
     const done = r.finished.length ? `<span>${plural(r.finished.length, 'book', 'books')} finished this year</span>` : '';
-    return `<div class="rd-book">${cover(b)}
+    // Slide the new book in from the side its arrow points to, once, when the switch comes back.
+    const slide = S.slide && S.slideFrom !== b.id ? ` slide-${S.slide}` : '';
+    if (slide) { S.slide = null; S.slideFrom = null; }
+    return `<div class="rd-book${slide}">${cover(b)}
       <div class="rd-info">${head('book', 'Reading now', done)}
         <div class="rd-titlerow"><div class="rd-title" title="${esc(b.title)}">${esc(b.title)}</div>${edit}</div>
         ${b.author ? `<div class="rd-author">by ${esc(b.author)}</div>` : ''}
         ${progress}
         ${pace ? `<div class="rd-pace">${pace}</div>` : ''}
         <div class="rd-actions">${actions}</div>
-        ${shelfChips(r, large)}</div></div>`;
+        ${bookSwitch(r, large)}</div></div>`;
   }
 
-  /** The other books being read, one click away; in the large size the covers show instead. */
-  function shelfChips(r, large) {
-    if (large) return '';
-    const chips = r.shelf.map((x) => `<button class="bookchip" data-act="book.pick" data-id="${esc(x.id)}" title="Switch to ${esc(x.title)}${x.author ? ' by ' + esc(x.author) : ''}">
-        <i style="--h:${hueOf(x)}"></i><span>${esc(x.title)}</span></button>`).join('');
-    return `<div class="rd-shelf">${chips}<button class="bookchip add" data-act="edit" data-v="book-new">+ Book</button></div>`;
+  /** ‹ › step through the books being read, in the order they were added, and + adds one. */
+  function bookSwitch(r, large) {
+    const step = (x, dir, glyph) => x
+      ? `<button class="round sm" data-act="book.pick" data-id="${esc(x.id)}" data-dir="${dir}"
+           aria-label="${dir === 'prev' ? 'Previous' : 'Next'} book: ${esc(x.title)}" title="${esc(x.title)}${x.author ? ' by ' + esc(x.author) : ''}">${glyph}</button>`
+      : '';
+    const where = r.count > 1
+      ? `${step(r.prev, 'prev', '‹')}<span class="rd-count"><b>${r.position}</b> of ${r.count}</span>${step(r.next, 'next', '›')}`
+      : '';
+    // In the large size the covers below already have a + of their own.
+    const add = large ? '' : '<button class="bookchip add" data-act="edit" data-v="book-new">+ Book</button>';
+    return where || add ? `<div class="rd-switch">${where}${add}</div>` : '';
   }
 
   function shelfCovers(r) {
@@ -225,7 +234,9 @@
         const c = new Date(start);
         c.setDate(start.getDate() + i);
         const today = c.getFullYear() === y && c.getMonth() === m - 1 && c.getDate() === d;
-        cells += `<span class="d${c.getMonth() !== first.getMonth() ? ' out' : ''}${today ? ' today' : ''}">${c.getDate()}</span>`;
+        const date = isoOf(c), open = s.day && s.day.date === date;
+        cells += `<button class="d${c.getMonth() !== first.getMonth() ? ' out' : ''}${today ? ' today' : ''}${open ? ' open' : ''}"
+          data-act="day" data-v="${date}" aria-label="Show ${c.toDateString()}">${c.getDate()}</button>`;
       }
       const nav = `<button class="btn small icon" data-act="month" data-v="-1" aria-label="Previous month">‹</button>
         ${S.monthOffset ? '<button class="btn small" data-act="month" data-v="0">Today</button>' : ''}
@@ -416,7 +427,7 @@
         for (let r = 0; r < 7; r++) {
           const d = week[r];
           const cls = !d ? 'hx' : d.shade < 0 ? 'hf' : 'h' + d.shade;
-          cells.push(`<i class="${cls}${d && d.date === s.today ? ' htoday' : ''}"${d ? ` title="${esc(d.date)}"` : ''}></i>`);
+          cells.push(`<i class="${cls}${d && d.date === s.today ? ' htoday' : ''}"${d ? ` title="${esc(d.date)}" data-act="day" data-v="${esc(d.date)}"` : ''}></i>`);
         }
       }
       const legend = `<span class="legend">Less <i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i> More</span>`;
@@ -425,6 +436,79 @@
         <div class="cells">${cells.join('')}</div></div></section>`;
     },
   };
+
+  // ---- one day, opened from the calendar or the heatmap ----------------------------------------
+
+  const isoOf = (c) => `${c.getFullYear()}-${String(c.getMonth() + 1).padStart(2, '0')}-${String(c.getDate()).padStart(2, '0')}`;
+
+  function daySheet(d, entering) {
+    if (!d) return '';
+    const hours = (h) => (Math.round(h * 10) / 10).toString();
+    const meter = (value, goal) => `<div class="bar thin"><span style="width:${goal > 0 ? clamp(value / goal, 0, 1) * 100 : 0}%"></span></div>`;
+    const tile = (icon, title, body, wide = '') =>
+      `<div class="ds-tile${wide}"><div class="ds-lbl"><span class="chip" aria-hidden="true">${ICON[icon]}</span>${esc(title)}</div>${body}</div>`;
+    const none = (text) => `<div class="ds-none">${esc(text)}</div>`;
+
+    const tiles = [];
+    if (!d.isFuture) {
+      const dots = Array.from({ length: Math.min(d.waterGoal, 16) }, (_, i) => `<i class="${i < d.water ? 'on' : ''}"></i>`).join('');
+      tiles.push(tile('drop', 'Water', `<div class="ds-big">${d.water}<small>/${d.waterGoal} glasses</small></div><div class="ds-dots">${dots}</div>`));
+
+      tiles.push(tile('moon', 'Sleep', d.sleepHours != null
+        ? `<div class="ds-big">${hours(d.sleepHours)}<small> h</small></div>${meter(d.sleepHours, d.sleepGoal)}
+           <div class="ds-sub">${esc(d.bed || '–')} → ${esc(d.wake || '–')} · goal ${hours(d.sleepGoal)} h</div>`
+        : none('Not logged')));
+
+      const done = d.readingGoalBy === 'pages' ? d.readingPages : d.readingMinutes;
+      const unit = d.readingGoalBy === 'pages' ? 'pages' : 'min';
+      const books = d.books.map((b) => `<div class="ds-book"><i style="--h:${hueOf(b)}"></i><span>${esc(b.title)}</span>
+          <b>${b.pages ? plural(b.pages, 'page', 'pages') : ''}${b.pages && b.minutes ? ' · ' : ''}${b.minutes ? b.minutes + ' min' : ''}</b></div>`).join('');
+      tiles.push(tile('book', 'Reading', done || d.readingMinutes || d.readingPages
+        ? `<div class="ds-big">${done}<small> / ${d.readingGoal} ${unit}</small></div>${meter(done, d.readingGoal)}
+           <div class="ds-sub">${d.readingMinutes} min · ${plural(d.readingPages, 'page', 'pages')}</div>${books}`
+        : none('No reading logged')));
+
+      const ticked = d.habits.filter((h) => h.done).length;
+      tiles.push(tile('loop', `Habits · ${ticked} of ${d.habits.length}`, d.habits.length
+        ? `<ul class="ds-list">${d.habits.map((h) => `<li class="${h.done ? 'done' : ''}"><span class="ds-tick">${h.done ? ICON.tick : ''}</span>${esc(h.name)}</li>`).join('')}</ul>`
+        : none('No habits yet')));
+    }
+
+    const meetings = {
+      off: none('Connect Google Calendar from the tray menu (Meetings) to see meetings here.'),
+      loading: none('Reading your calendar…'),
+    }[d.meetingsState] ?? (d.meetings.length
+      ? `<ul class="ds-list ds-meet">${d.meetings.map((m) => `<li><b>${esc(m.time)}</b><span>${esc(m.subject)}${m.where ? `<em>${esc(m.where)}</em>` : ''}</span></li>`).join('')}</ul>`
+      : none('No meetings'));
+    tiles.push(tile('cal', 'Meetings', meetings, d.isFuture ? ' wide' : ''));
+
+    if (!d.isFuture) {
+      const notes = [...d.notesDone.map((t) => `<li class="done"><span class="ds-tick">${ICON.tick}</span>${esc(t)}</li>`),
+        ...d.notesAdded.filter((t) => !d.notesDone.includes(t)).map((t) => `<li><span class="ds-tick add">+</span>${esc(t)}</li>`)];
+      tiles.push(tile('list', 'Notes', notes.length ? `<ul class="ds-list">${notes.join('')}</ul>` : none('Nothing added or ticked off')));
+    }
+
+    const r = 34, c = 2 * Math.PI * r;
+    const score = d.percent == null ? '' : `<div class="ds-score" title="${d.percent}% of the day’s goals met">
+        <svg width="84" height="84" aria-hidden="true"><circle cx="42" cy="42" r="${r}" fill="none" stroke="var(--track)" stroke-width="8"/>
+        <circle cx="42" cy="42" r="${r}" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="round"
+          stroke-dasharray="${c * clamp(d.percent, 0, 100) / 100} ${c}" transform="rotate(-90 42 42)"/></svg>
+        <span><b>${d.percent}%</b>goals</span></div>`;
+    const step = (to, dir, glyph) => `<button class="btn small icon" data-act="day" data-v="${esc(to || '')}" data-dir="${dir}"
+        ${to ? '' : 'disabled'} aria-label="${dir === 'prev' ? 'Day before' : 'Day after'}">${glyph}</button>`;
+
+    const motion = entering ? ' enter' : S.daySlide ? ' slide-' + S.daySlide : '';
+    return `<div class="ds-back${entering ? ' enter' : ''}" data-act="day.close"></div>
+      <section class="ds card${motion}" role="dialog" aria-modal="true" aria-label="${esc(d.title)}">
+        <header class="ds-head">
+          <div class="ds-nav">${step(d.prev, 'prev', '‹')}${step(d.next, 'next', '›')}</div>
+          <div class="ds-title"><h2>${esc(d.title)}</h2><span>${esc(d.when)}${d.isFuture ? ' · still to come' : ''}</span></div>
+          ${score}
+          <button class="btn icon" data-act="day.close" aria-label="Close" title="Close (Esc)">×</button>
+        </header>
+        <div class="ds-grid">${tiles.join('')}</div>
+      </section>`;
+  }
 
   function bars(week, max) {
     return week.map((d) => `<div class="col${d.isToday ? ' today' : ''}" title="${esc(d.date)}: ${d.value}"><b style="height:${clamp(d.value / max, 0, 1) * 100}%"></b><span>${esc(d.day)}</span></div>`).join('');
@@ -503,6 +587,11 @@
     document.body.classList.toggle('editing', S.edit);
     $('top').innerHTML = top();
     $('grid').innerHTML = grid();
+    const hadDay = !!$('day').firstChild;
+    $('day').innerHTML = daySheet(S.snap.day, !hadDay); // it comes in once, not on every redraw
+    document.body.classList.toggle('day-open', !!S.snap.day);
+    if (S.snap.day && !hadDay) { const x = $('day').querySelector('[data-act="day.close"].btn'); if (x) x.focus(); }
+    S.daySlide = null;
     // The water starts where it was and eases to its new level.
     document.querySelectorAll('.wv[data-to]').forEach((g) => {
       void g.getBoundingClientRect(); // commit the starting level first, so the change transitions
@@ -561,6 +650,8 @@
   const ACT = {
     tab: (d) => { S.tab = d.v; S.editing = null; render(); if (S.tab === 'week') post('week.show', { offset: S.weekOffset }); },
     close: () => post('close'),
+    day: (d) => { if (!d.v) return; S.daySlide = d.dir || null; post('day.show', { date: d.v }); },
+    'day.close': () => { S.snap.day = null; render(); post('day.show', { date: '' }); },
     win: (d) => post('window', { action: d.v }),
     editmode: () => { S.edit = !S.edit; S.editing = null; render(); },
     month: (d) => { S.monthOffset = d.v === '0' ? 0 : S.monthOffset + Number(d.v); render(); },
@@ -568,7 +659,11 @@
     join: (d) => post('meeting.join', { id: d.id }),
     water: (d) => post('water.add', { delta: Number(d.v) }),
     read: (d) => post('reading.add', { minutes: Number(d.min), pages: Number(d.pages), id: d.id }),
-    'book.pick': (d) => post('book.pick', { id: d.id }),
+    'book.pick': (d) => {
+      S.slide = d.dir || null;
+      S.slideFrom = S.snap?.reading?.book?.id ?? null;
+      post('book.pick', { id: d.id });
+    },
     'book.finish': (d) => { S.editing = null; post('book.finish', { id: d.id }); render(); },
     'book.delete': (d) => {
       if (S.confirm !== d.id) { S.confirm = d.id; render(); return; } // asks once more: the book and its progress go
@@ -655,9 +750,16 @@
       ACT[el.dataset.act] && ACT[el.dataset.act](el.dataset);
       return;
     }
+    if (S.snap && S.snap.day && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(el.matches && el.matches('input, textarea, select'))) {
+      e.preventDefault();
+      const to = e.key === 'ArrowLeft' ? S.snap.day.prev : S.snap.day.next;
+      if (to) ACT.day({ v: to, dir: e.key === 'ArrowLeft' ? 'prev' : 'next' });
+      return;
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
-      if (S.editing) { S.editing = null; render(); } else if (S.edit) { S.edit = false; render(); } else post('close');
+      if (S.snap && S.snap.day) ACT['day.close']();
+      else if (S.editing) { S.editing = null; render(); } else if (S.edit) { S.edit = false; render(); } else post('close');
       return;
     }
     if (e.key === 'Tab' && e.ctrlKey) {

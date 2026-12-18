@@ -19,6 +19,8 @@ public enum CommandEffect
     Join,
     /// <summary>Read and show another week.</summary>
     ShowWeek,
+    /// <summary>Show one day's details, or close them: see <see cref="CommandResult.Day"/>.</summary>
+    ShowDay,
     /// <summary>Move, float, fill, minimise or change screen: see <see cref="CommandResult.Window"/>.</summary>
     Window,
     Close,
@@ -36,8 +38,13 @@ public enum WindowAction
     Minimize,
 }
 
-public sealed record CommandResult(CommandEffect Effect, string? MeetingId = null, int WeekOffset = 0, WindowAction Window = WindowAction.Drag)
+/// <param name="Day">For <see cref="CommandEffect.ShowDay"/>: the day to show, or null to close it.</param>
+public sealed record CommandResult(CommandEffect Effect, string? MeetingId = null, int WeekOffset = 0, WindowAction Window = WindowAction.Drag,
+    DateOnly? Day = null)
 {
+    /// <summary>How far from today a day can be opened: the journal keeps a year.</summary>
+    public const int DayRange = 366;
+
     public static readonly CommandResult Nothing = new(CommandEffect.None);
 }
 
@@ -90,6 +97,7 @@ public static class DashboardCommands
                 "look.set" => LookSet(m, settings),
                 "meeting.join" => Str(m, "id") is { Length: > 0 and < 1024 } meeting ? new CommandResult(CommandEffect.Join, meeting) : CommandResult.Nothing,
                 "week.show" => new CommandResult(CommandEffect.ShowWeek, WeekOffset: Int(m, "offset", -52, 52) ?? 0),
+                "day.show" => DayShow(m, c),
                 "window" => Str(m, "action") switch
                 {
                     "drag" => new CommandResult(CommandEffect.Window, Window: WindowAction.Drag),
@@ -137,6 +145,17 @@ public static class DashboardCommands
         details = new Details(title, Str(m, "author") ?? "", Int(m, "totalPages", 0, Journal.MaxPages) ?? 0,
             Int(m, "currentPage", 0, Journal.MaxPages) ?? 0, by);
         return true;
+    }
+
+    /// <summary>"yyyy-MM-dd" within a year of today opens that day; empty or missing closes it.</summary>
+    private static CommandResult DayShow(JsonElement m, Change c)
+    {
+        var text = Str(m, "date");
+        if (string.IsNullOrEmpty(text)) return new CommandResult(CommandEffect.ShowDay);
+        if (!DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+            || Math.Abs(day.DayNumber - c.Today.DayNumber) > CommandResult.DayRange)
+            return CommandResult.Nothing;
+        return new CommandResult(CommandEffect.ShowDay, Day: day);
     }
 
     private static bool SleepSet(JsonElement m, Journal j, Change c)
