@@ -25,6 +25,9 @@
                 <StackPanel>
                     <TextBlock x:Name="MessageText" TextWrapping="Wrap" FontFamily="Segoe UI"
                                FontSize="14" Foreground="{DynamicResource Ink}" />
+                    <!-- Shown while he is listening for a spoken answer. -->
+                    <TextBlock x:Name="VoiceHint" Visibility="Collapsed" Margin="0,4,0,0" FontFamily="Segoe UI"
+                               FontSize="11" FontStyle="Italic" Foreground="{DynamicResource Ink}" Opacity="0.65" />
                     <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Right"
                                 Margin="0,8,0,0">
                         <Button x:Name="NextTimeButton" Style="{StaticResource BubbleButton}"

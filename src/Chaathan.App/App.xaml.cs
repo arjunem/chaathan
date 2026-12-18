@@ -52,6 +52,7 @@ public partial class App : Application
     private MenuItem _characterItem = null!;
     private MenuItem _sizeItem = null!;
     private MenuItem _soundItem = null!;
+    private MenuItem _voiceItem = null!;
     private MenuItem _themeItem = null!;
     private MenuItem _vitalsItem = null!;
     private MenuItem _batteryItem = null!;
@@ -91,7 +92,7 @@ public partial class App : Application
             Save();
         }
 
-        _companion = new CompanionWindow { SoundOn = _settings.Sound };
+        _companion = new CompanionWindow { SoundOn = _settings.Sound, VoiceOn = _settings.VoiceAnswers };
         _meetings = new MeetingsService(_settings.Meetings, Save);
         LoadCharacter(_settings.Character);
 
@@ -140,6 +141,7 @@ public partial class App : Application
         _tick?.Stop();
         _batteryTick?.Stop();
         _meetings?.Stop();
+        _companion?.Close(); // lets go of the microphone
         _tray?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);
@@ -657,6 +659,14 @@ public partial class App : Application
         };
         menu.Items.Add(_soundItem);
 
+        _voiceItem = new MenuItem { Header = "Answer by voice", IsCheckable = true };
+        _voiceItem.Click += (_, _) =>
+        {
+            _settings.VoiceAnswers = _companion.VoiceOn = _voiceItem.IsChecked;
+            Save();
+        };
+        menu.Items.Add(_voiceItem);
+
         _startupItem = new MenuItem { Header = "Start with Windows", IsCheckable = true };
         _startupItem.Click += (_, _) =>
         {
@@ -697,6 +707,7 @@ public partial class App : Application
         _startupItem.IsChecked = StartupRegistration.IsEnabled();
         RefreshMeetingsMenu();
         _soundItem.IsChecked = _settings.Sound;
+        _voiceItem.IsChecked = _settings.VoiceAnswers;
         _vitalsItem.IsChecked = _settings.ShowVitals;
         foreach (MenuItem choice in _batteryItem.Items)
             choice.IsChecked = (int)choice.Tag == _settings.BatteryAlertPercent;

@@ -17,6 +17,10 @@ whether you have had some water.
   the hours and days are in `settings.json`.
 - A jointed character who walks, turns, hops and sulks.
 - Sound effects, with a switch to turn them off.
+- Answer out loud: say "yes" (or "okay", "accept", "sheri", "kudichu") and "skip" (or
+  "next time", "later", "venda", "pinne"), or "join" for a meeting. A character can add its own
+  words in any language. It uses Windows' own offline speech recognizer, listens only
+  while the bubble is waiting for you, and can be turned off with **Answer by voice**.
 - Small, medium and large sizes, from the left or right edge of the screen.
 - Light and dark themes.
 - Add your own characters, each with its own words and recorded voice.

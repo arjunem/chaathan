@@ -110,6 +110,9 @@ public sealed class AppSettings
     };
     /// <summary>Sound effects and the character's recordings.</summary>
     public bool Sound { get; set; } = true;
+    /// <summary>Answer by saying "yes", "next time" or "join" while the bubble waits.
+    /// Offline: the microphone is open only while he is waiting for an answer.</summary>
+    public bool VoiceAnswers { get; set; } = true;
     public bool StartWithWindows { get; set; }
     public bool HasGreeted { get; set; }
     public AppTheme Theme { get; set; } = AppTheme.Light;

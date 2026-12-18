@@ -20,6 +20,10 @@ public sealed class CharacterVoice
     /// <summary>Said after "skip", and when nobody answers.</summary>
     public string? SkipReply { get; set; }
     public SkipStyle SkipStyle { get; set; } = SkipStyle.Sad;
+    /// <summary>Extra things you can say for "yes" and for "skip", in any language, spelt the
+    /// way they sound (e.g. "kudichu", "pinne").</summary>
+    public List<string> YesWords { get; set; } = [];
+    public List<string> SkipWords { get; set; } = [];
 
     private const string CharacterSuffix = ".Character.xaml";
     public const string Suffix = ".Voice.json";

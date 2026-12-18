@@ -74,10 +74,13 @@ public partial class CompanionWindow : Window
     private CharacterRig? _rig;
     private CharacterVoice _voice = new();
     private TaskCompletionSource<ReminderOutcome>? _answer;
+    private readonly VoiceAnswers _voiceAnswers;
 
     public CompanionWindow()
     {
         InitializeComponent();
+        _voiceAnswers = new VoiceAnswers(Dispatcher);
+        Closed += (_, _) => _voiceAnswers.Dispose();
         CharacterHost.RenderTransform = new TransformGroup { Children = { _squash, _bob } };
         CharacterBox.RenderTransform = _facing;
         _blinkTimer.Tick += OnBlinkTimer;
@@ -90,6 +93,13 @@ public partial class CompanionWindow : Window
     {
         get => _sound.Enabled;
         set => _sound.Enabled = value;
+    }
+
+    /// <summary>Answer the bubble by saying "yes", "next time", "join"... as well as clicking.</summary>
+    public bool VoiceOn
+    {
+        get => _voiceAnswers.Enabled;
+        set => _voiceAnswers.Enabled = value;
     }
 
     /// <param name="characterFile">Where the character came from, to find its recordings.</param>
@@ -151,18 +161,21 @@ public partial class CompanionWindow : Window
             _blinkTimer.Start();
 
             _answer = new TaskCompletionSource<ReminderOutcome>(); // clicks count while he talks
-            ShowBubble(a.AsksToDrink ? _voice.Ask ?? a.Message : a.Message, a.Kind,
-                canJoin: MeetingLinks.IsSafe(a.Meeting?.JoinUrl));
+            var canJoin = MeetingLinks.IsSafe(a.Meeting?.JoinUrl);
+            ShowBubble(a.AsksToDrink ? _voice.Ask ?? a.Message : a.Message, a.Kind, canJoin);
             // A greeting isn't the water question, so it gets the effect, not the recorded question.
             var asked = _sound.PlayAsync(SoundCue.Ask, ownWords: a.AsksToDrink);
             await TalkAsync(TimeSpan.FromSeconds(2.4), asked, _answer.Task);
             _rig?.ApplyMood(a.Mood);
+            // Listen only once he has stopped talking, so his own voice can't answer for you.
+            if (!_answer.Task.IsCompleted) StartListening(a.Kind, canJoin);
 
             var timeout = Task.Delay(TimeSpan.FromSeconds(Math.Max(5, staySeconds)));
             var outcome = await Task.WhenAny(_answer.Task, timeout) == _answer.Task
                 ? await _answer.Task
                 : ReminderOutcome.Missed;
             _answer = null;
+            StopListening();
 
             _blinkTimer.Stop();
             Buttons.Visibility = Visibility.Collapsed;
@@ -189,6 +202,7 @@ public partial class CompanionWindow : Window
         }
         finally
         {
+            StopListening();
             _blinkTimer.Stop();
             CompositionTarget.Rendering -= OnFrame;
             ResetPosture();
@@ -617,6 +631,28 @@ public partial class CompanionWindow : Window
         HideBubble();
         await TurnAsync(side, 320);
         await MoveToAsync(plan.HiddenX, WalkSpeed, Stomp);
+    }
+
+    private void StartListening(BubbleKind kind, bool canJoin)
+    {
+        var canSkip = kind != BubbleKind.Info;
+        canJoin &= kind == BubbleKind.Meeting;
+        var drink = kind == BubbleKind.Drink;
+        // A character's own words belong to the water question; meetings keep the standard ones.
+        var phrases = drink
+            ? VoiceCommands.For(canSkip, canJoin, [_voice.YesButton, .. _voice.YesWords],
+                [_voice.SkipButton, .. _voice.SkipWords])
+            : VoiceCommands.For(canSkip, canJoin);
+        var answer = _answer;
+        if (!_voiceAnswers.Start(phrases, outcome => answer?.TrySetResult(outcome))) return;
+        VoiceHint.Text = "\U0001F3A4 " + VoiceCommands.Hint(canSkip, canJoin);
+        VoiceHint.Visibility = Visibility.Visible;
+    }
+
+    private void StopListening()
+    {
+        _voiceAnswers.Stop();
+        VoiceHint.Visibility = Visibility.Collapsed;
     }
 
     private void ShowBubble(string message, BubbleKind kind, bool canJoin)

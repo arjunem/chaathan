@@ -52,6 +52,7 @@ code-signed, so Windows SmartScreen may warn: **More info**, then **Run anyway**
 - **Size** draws the character Small, Medium or Large, from the next appearance.
 - **Theme** draws the speech bubble and the vitals widget Light or Dark.
 - **Sound** turns the sound effects and recordings on or off.
+- **Answer by voice** lets you answer the bubble by speaking (see "Answering by voice" below).
 - **Character** switches character. **Open my characters folder** is where you drop your own.
 - **Start with Windows** uses the per-user Run key, so no admin is needed.
 - **Open settings folder** opens `%AppData%\Chaathan` (`settings.json`, `log.txt`).
@@ -146,6 +147,31 @@ covered, so the feet don't slide. Draw it facing right and centred in its canvas
 A swinging part uses its own `RotateTransform` (its `CenterX`/`CenterY` is the pivot) if it has
 one. `Tag="0.35"` scales the swing.
 
+## Answering by voice
+
+Once he has finished talking, the bubble shows a small 🎤 hint and you can answer out loud:
+
+| Say | Same as |
+| --- | --- |
+| yes, yeah, yep, yes I will, okay, ok, done, accept, sure, will do, sheri, sheri da, athe, kudichu, kudikkam, ippo kudikkam | **Yes, I will** / **OK** |
+| no, nope, skip, next time, remind me next time, later, not now, snooze, venda, illa, pinne, pinne mathi, pinne varu, adutha thavana, ippo venda, ippo illa | **Remind me next time** / **Snooze 2 min** |
+| join, join meeting, join the meeting, join cheyyam, join cheyyu | **Join** (only when the meeting has a link) |
+
+Windows has no Malayalam recognizer, so the Malayalam words are spelt the way they sound and
+heard by the English one, which guesses their pronunciation from the spelling. Short, distinct
+words work best; if one is often missed, try another spelling of it.
+
+A character's own `yesButton` and `skipButton` labels can be said too, and so can its
+`yesWords` and `skipWords` (see below), in any language spelt that way. They add to the
+standard words and never change what one of those means. The standard words are in
+`VoiceCommands.cs`.
+
+It uses the Windows desktop speech recognizer (`System.Speech`) with only these phrases, so it
+works offline and nothing is recorded or sent anywhere. The microphone is open only while the
+bubble waits for an answer. If Windows has no recognizer or there is no microphone, it quietly
+does nothing and says why in `log.txt`. If it never hears you, check that
+**Settings > Privacy & security > Microphone > Let desktop apps access your microphone** is on.
+
 ## A character's own words
 
 Put `<Name>.Voice.json` beside `<Name>.Character.xaml`. Every entry is optional:
@@ -157,7 +183,9 @@ Put `<Name>.Voice.json` beside `<Name>.Character.xaml`. Every entry is optional:
   "yesReply": "Yay!",
   "skipButton": "Later",
   "skipReply": "Hmph!",
-  "skipStyle": "Angry"
+  "skipStyle": "Angry",
+  "yesWords": ["kudichu", "sheri chechi"],
+  "skipWords": ["pinne nokkam", "ippo patilla"]
 }
 ```
 
