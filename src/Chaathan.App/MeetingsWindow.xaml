@@ -1,0 +1,31 @@
+<Window x:Class="Chaathan.App.MeetingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Meetings" Icon="pack://application:,,,/Assets/chaathan.ico"
+        Width="420" SizeToContent="Height" MaxHeight="600"
+        ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI" FontSize="12"
+        Background="{DynamicResource BubbleFill}" TextElement.Foreground="{DynamicResource Ink}">
+    <DockPanel Margin="14,12">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="FolderButton" Style="{StaticResource BubbleButton}" FontSize="12"
+                        Content="Open folder" Click="OnFolderClick" />
+                <Button x:Name="SignOutButton" Style="{StaticResource BubbleButton}" FontSize="12"
+                        Content="Sign out" Click="OnSignOutClick" />
+                <Button x:Name="SignInButton" Style="{StaticResource BubbleButton}" FontSize="12"
+                        Content="Sign in to Google" Click="OnSignInClick" />
+                <Button x:Name="RefreshButton" Style="{StaticResource BubbleButton}" FontSize="12"
+                        Content="Refresh" Click="OnRefreshClick" />
+            </StackPanel>
+            <TextBlock x:Name="AccountText" Foreground="{DynamicResource FaintInk}" FontSize="11"
+                       TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock x:Name="StatusText" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <StackPanel x:Name="MeetingList" />
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

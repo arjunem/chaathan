@@ -8,7 +8,7 @@ public enum Mood { Happy, Surprised, Smirk, Laugh, Thinking, Sleepy }
 public enum Pose { Walk, Run, Peek, Meditate, Rest }
 
 /// <summary>What the user did with a reminder.</summary>
-public enum ReminderOutcome { Done, NextTime, Missed }
+public enum ReminderOutcome { Done, NextTime, Missed, Join }
 
 /// <summary>The screen edge Chaathan comes from.</summary>
 public enum ScreenSide { Left, Right }
@@ -67,6 +67,25 @@ public sealed class ReminderDefinition
         Messages.Count == 0 ? $"{Title} time!" : Messages[random.Next(Messages.Count)];
 }
 
+/// <summary>How Chaathan reminds you about meetings. The sign-in itself is not kept here.</summary>
+public sealed class MeetingSettings
+{
+    /// <summary>Minutes before a meeting to walk in; 0 turns that off.</summary>
+    public int LeadMinutes { get; set; } = 5;
+    /// <summary>Come back, running, as the meeting starts if you haven't joined.</summary>
+    public bool StartingNudge { get; set; } = true;
+    /// <summary>Also send a Windows notification (it comes even while Chaathan is paused).</summary>
+    public bool Toast { get; set; } = true;
+    /// <summary>Say what's on today, once a day, after <see cref="AgendaAfter"/>.</summary>
+    public bool MorningAgenda { get; set; } = true;
+    public TimeOnly AgendaAfter { get; set; } = new(8, 30);
+    public DateOnly? LastAgendaDate { get; set; }
+    /// <summary>The account's address, to show in the menu. Display only.</summary>
+    public string? SignedInAs { get; set; }
+    /// <summary>The Google calendars to read; "primary" is your own.</summary>
+    public List<string> CalendarIds { get; set; } = ["primary"];
+}
+
 /// <summary>Everything saved in %AppData%\Chaathan\settings.json.</summary>
 public sealed class AppSettings
 {
@@ -104,6 +123,8 @@ public sealed class AppSettings
     /// <summary>Notify when a connected Bluetooth device's battery is less than this
     /// percent; 0 turns the alert off.</summary>
     public int BatteryAlertPercent { get; set; }
+    /// <summary>Meeting reminders from your calendar.</summary>
+    public MeetingSettings Meetings { get; set; } = new();
     public List<ReminderDefinition> Reminders { get; set; } = [ReminderDefinition.Water()];
 
     /// <summary>Makes sure the built-in water reminder exists (old or hand-edited files).</summary>

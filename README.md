@@ -24,6 +24,9 @@ whether you have had some water.
 - A small vitals widget: CPU, RAM, process and thread counts with their peaks, and the top apps.
 - Lists connected Bluetooth devices with their battery level, and can notify you when a battery
   drops below a limit you pick (**Battery alert** in the tray menu).
+- Reads your Google Calendar (read-only): lists today's and tomorrow's meetings, walks in a few
+  minutes before each one with a **Join** button, nudges you again as it starts, sends a Windows
+  notification, and tells you the day's meetings each morning. See [Meetings](#meetings).
 - Lives in the tray and never steals keyboard focus from your work.
 
 ## Install
@@ -51,6 +54,30 @@ dotnet run --project src/Chaathan.App
 
 Chaathan's face sits in the tray, near the clock (it may be under the ^ arrow). Double-click it
 to call him now. Right-click it for the options.
+
+## Meetings
+
+Chaathan can read your Google Calendar and remind you before meetings. It asks only for
+**read-only calendar access** (`calendar.readonly`): it can't see your mail or change anything,
+and it talks only to Google.
+
+Google needs an OAuth client of your own first. You only do this once:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project, then
+   enable the **Google Calendar API** under **APIs & Services > Library**.
+2. Under **OAuth consent screen**, choose **External** and add the scope
+   `.../auth/calendar.readonly`. Then **Publish app**, to move it to **In production**. In
+   "Testing", Google ends the sign-in after 7 days.
+3. Under **Credentials**, choose **Create credentials > OAuth client ID > Desktop app**, then
+   download the JSON file.
+4. Save it as `%AppData%\Chaathan\google-client.json`. Keep it out of git.
+5. In the tray menu, choose **Meetings > Sign in to Google...** and allow access in the browser.
+   The app isn't verified by Google, so Google warns "Google hasn't verified this app". It is
+   your own app: choose **Advanced**, then **Go to ... (unsafe)**.
+
+The sign-in is stored encrypted for your Windows account in `%LocalAppData%\Chaathan\Google`.
+**Sign out** in the Meetings window deletes it and tells Google to remove the access. You can
+also remove it at [myaccount.google.com/connections](https://myaccount.google.com/connections).
 
 ## Your own characters
 

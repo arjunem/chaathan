@@ -31,6 +31,8 @@
                                 Content="Remind me next time" Click="OnNextTimeClick" />
                         <Button x:Name="YesButton" Style="{StaticResource BubbleButton}"
                                 Content="Yes, I will" Click="OnYesClick" />
+                        <Button x:Name="JoinButton" Style="{StaticResource BubbleButton}" FontWeight="SemiBold"
+                                Content="Join" Click="OnJoinClick" Visibility="Collapsed" />
                     </StackPanel>
                 </StackPanel>
             </Border>

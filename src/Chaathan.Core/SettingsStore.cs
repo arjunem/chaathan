@@ -30,6 +30,7 @@ public sealed class SettingsStore(string folder)
             var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), JsonOptions)
                            ?? new AppSettings();
             settings.EnsureWater();
+            settings.Meetings ??= new MeetingSettings(); // "Meetings": null in a hand-edited file
             return settings;
         }
         catch (JsonException)

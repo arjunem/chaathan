@@ -46,6 +46,8 @@ code-signed, so Windows SmartScreen may warn: **More info**, then **Run anyway**
 - **Water reminder** turns it on or off. **Remind me every** sets 30, 45, 60 or 90 minutes.
 - **Pause for 1 hour** / **Resume reminders**.
 - **Vitals widget** shows or hides the vitals widget (see below).
+- **Meetings** lists your Google Calendar meetings, signs in and out, and sets how you are
+  reminded (see below).
 - **Comes from** picks the left or right edge. **Stops at** sets how far in he comes: 10, 15 or 20%.
 - **Size** draws the character Small, Medium or Large, from the next appearance.
 - **Theme** draws the speech bubble and the vitals widget Light or Dark.
@@ -94,6 +96,33 @@ His face is happy while all is calm, surprised from 60% CPU or 75% RAM, and sad 
 90% RAM. **–** (or a click on him) shrinks it to one line of CPU and RAM; **×** hides it.
 Right-click it to reset the peaks. Peaks start again each time the widget is opened. It reads
 the system every 2 seconds, and only while it is showing.
+
+## Meetings (Google Calendar)
+
+The README describes the one-time setup. After you sign in:
+
+- Every 5 minutes, and after the PC wakes, it reads today's and tomorrow's events from your
+  primary calendar. If that fails it keeps the last list and tries again, waiting longer each
+  time (up to 30 minutes). Add more calendar ids to `Meetings.CalendarIds` in `settings.json`
+  to read those too.
+- **Remind me** (1, 5, 10 or 15 minutes before; 5 by default): Chaathan walks in with the title
+  and **Join** (when the event has a Meet, Zoom, Teams or Webex link), **OK** and **Snooze 2 min**.
+  Join opens only `https://` links.
+- **Nudge again when it starts**: if you didn't answer, he runs in again at the start time. Join
+  or OK means no nudge.
+- **Windows notification**: a notification with each reminder. It also comes while Chaathan is
+  paused, when he doesn't walk in.
+- **Morning agenda**: once a day, from 08:30 (`Meetings.AgendaAfter`), he peeks in with what's
+  left today. He stays quiet on a weekend with no meetings.
+- He leaves out all-day events, cancelled ones, ones you declined, and ones marked "free".
+- **Meetings > Show meetings...** lists today and tomorrow, with the current meeting
+  highlighted, and has **Sign in**, **Sign out** and **Refresh**.
+
+The access is `calendar.readonly` only. The token is encrypted with Windows DPAPI in
+`%LocalAppData%\Chaathan\Google` and works only for your Windows account on this PC. If Google
+stops accepting it (expired or removed), Chaathan sends one notification and waits for you to
+sign in again. It never opens a browser on its own. `log.txt` gets counts and errors, never
+meeting titles.
 
 ## Characters
 
@@ -155,6 +184,8 @@ finish before leaving. A new recording is used the next time that moment comes.
 
 ## Not in this version yet
 
+- Microsoft 365 / Outlook calendar (the code reads meetings through `ICalendarSource`, so it can
+  be added next to Google)
 - Auto-update (needs a place to host releases)
 - Thulli the water droplet character
 - Settings window (edit hours and days without touching settings.json)

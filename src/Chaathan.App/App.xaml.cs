@@ -21,6 +21,8 @@ public partial class App : Application
 
     private static readonly int[] BatteryChoices = [0, 10, 15, 20, 30, 50];
 
+    private static readonly int[] MeetingLeadChoices = [0, 1, 5, 10, 15];
+
     private readonly Queue<Appearance> _queue = new();
     private readonly Random _random = new();
     private Mutex? _singleInstance;
@@ -36,6 +38,9 @@ public partial class App : Application
     private readonly BatteryAlerts _batteryAlerts = new();
     private DispatcherTimer? _batteryTick;
     private bool _checkingBattery;
+    private MeetingsService _meetings = null!;
+    private readonly MeetingAlerts _meetingAlerts = new();
+    private MeetingsWindow? _meetingsWindow;
 
     // Menu items whose text or ticks change.
     private MenuItem _nextItem = null!;
@@ -51,6 +56,12 @@ public partial class App : Application
     private MenuItem _vitalsItem = null!;
     private MenuItem _batteryItem = null!;
     private MenuItem _startupItem = null!;
+    private MenuItem _nextMeetingItem = null!;
+    private MenuItem _meetingLeadItem = null!;
+    private MenuItem _meetingNudgeItem = null!;
+    private MenuItem _meetingToastItem = null!;
+    private MenuItem _meetingAgendaItem = null!;
+    private MenuItem _meetingAccountItem = null!;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -81,6 +92,7 @@ public partial class App : Application
         }
 
         _companion = new CompanionWindow { SoundOn = _settings.Sound };
+        _meetings = new MeetingsService(_settings.Meetings, Save);
         LoadCharacter(_settings.Character);
 
         _tray = new TaskbarIcon
@@ -101,6 +113,14 @@ public partial class App : Application
         _batteryTick.Start();
         _ = CheckBatteriesAsync();
 
+        _meetings.SignInExpired += () =>
+        {
+            _meetingAlerts.Reset();
+            _tray?.ShowNotification("Chaathan: meetings",
+                "Your Google sign-in has expired. Sign in again from Meetings in the tray menu.");
+        };
+        _ = _meetings.StartAsync();
+
         if (_settings.ShowVitals) ShowVitals(true);
 
         if (!_settings.HasGreeted)
@@ -110,7 +130,7 @@ public partial class App : Application
             Enqueue(new Appearance(
                 "Namaskaram! Njan Chaathan. I'll remind you to drink water. " +
                 "Right-click my face near the clock for options.",
-                Mood.Laugh, Pose.Walk, AsksToDrink: false));
+                Mood.Laugh, Pose.Walk, BubbleKind.Info));
         }
         Log("Started.");
     }
@@ -119,6 +139,7 @@ public partial class App : Application
     {
         _tick?.Stop();
         _batteryTick?.Stop();
+        _meetings?.Stop();
         _tray?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);
@@ -129,20 +150,23 @@ public partial class App : Application
     private void CheckReminders()
     {
         foreach (var r in _engine.CollectDue())
-            Enqueue(new Appearance(r.PickMessage(_random), r.Mood, r.Pose, AsksToDrink: true, r));
+            Enqueue(new Appearance(r.PickMessage(_random), r.Mood, r.Pose, BubbleKind.Drink, r));
+        CheckMeetings();
     }
 
     private void ShowWaterPreview()
     {
         var water = _settings.EnsureWater();
         // A preview isn't tied to the schedule, so the answer doesn't change anything.
-        Enqueue(new Appearance(water.PickMessage(_random), water.Mood, water.Pose, AsksToDrink: true));
+        Enqueue(new Appearance(water.PickMessage(_random), water.Mood, water.Pose, BubbleKind.Drink));
     }
 
     private void Enqueue(Appearance appearance)
     {
         // Don't stack the same reminder twice if one is already waiting.
         if (appearance.Reminder is { } r && _queue.Any(q => q.Reminder?.Id == r.Id))
+            return;
+        if (appearance.Meeting is { } m && _queue.Any(q => q.Meeting?.Id == m.Id))
             return;
         _queue.Enqueue(appearance);
         _ = DrainQueueAsync();
@@ -157,11 +181,16 @@ public partial class App : Application
             while (_queue.Count > 0)
             {
                 var a = _queue.Dequeue();
+                // A meeting reminder that waited in the queue until the meeting was over.
+                if (a.Meeting is { } over && DateTime.Now >= over.End)
+                    continue;
                 var outcome = await _companion.PresentAsync(a, _settings.StaySeconds,
                     _settings.ComeFrom, _settings.StopPercent, _settings.Size);
                 // Either answer leaves the schedule alone: he is next due one interval on.
                 if (a.Reminder is { } r)
                     Log($"{r.Title}: {outcome}");
+                if (a.Meeting is { } m)
+                    OnMeetingAnswered(m, outcome);
             }
         }
         catch (Exception ex)
@@ -205,7 +234,7 @@ public partial class App : Application
                 Log(message);
                 _tray?.ShowNotification("Chaathan: battery alert", message);
                 if (!_engine.IsPaused)
-                    Enqueue(new Appearance(message, Mood.Surprised, Pose.Walk, AsksToDrink: false));
+                    Enqueue(new Appearance(message, Mood.Surprised, Pose.Walk, BubbleKind.Info));
             }
         }
         catch (Exception ex)
@@ -216,6 +245,176 @@ public partial class App : Application
         {
             _checkingBattery = false;
         }
+    }
+
+    // ---- meetings ----------------------------------------------------------------------
+
+    /// <summary>Says when a meeting is close or starting, and gives the morning agenda.
+    /// Runs on the reminder tick, from the list <see cref="MeetingsService"/> keeps.</summary>
+    private void CheckMeetings()
+    {
+        if (_meetings.UpdatedAt is null) return; // nothing read yet
+        var now = DateTime.Now;
+        var s = _settings.Meetings;
+
+        foreach (var alert in _meetingAlerts.Check(_meetings.Meetings, now, s.LeadMinutes, s.StartingNudge))
+            SayMeeting(alert, now);
+
+        // The agenda waits for today's list and for the end of a pause, so it isn't lost.
+        if (s.MorningAgenda && _meetings.UpdatedAt?.Date == now.Date && !_engine.IsPaused
+            && Agenda.IsDue(s.LastAgendaDate, now, s.AgendaAfter))
+        {
+            s.LastAgendaDate = DateOnly.FromDateTime(now);
+            Save();
+            var ahead = Agenda.Ahead(_meetings.Meetings, now);
+            if (Agenda.WorthSaying(ahead.Count, now))
+                Enqueue(new Appearance(Agenda.Build(ahead), Mood.Thinking, Pose.Peek, BubbleKind.Info));
+        }
+    }
+
+    private void SayMeeting(MeetingAlert alert, DateTime now)
+    {
+        var m = alert.Meeting;
+        var via = m.Platform is { } platform ? $" on {platform}"
+            : m.Location is { } place ? $" at {(place.Length > 40 ? place[..39] + "…" : place)}"
+            : "";
+        var minutes = Math.Max(1, (int)Math.Ceiling((m.Start - now).TotalMinutes));
+        var message = alert.Kind == MeetingAlertKind.Soon
+            ? $"{m.Subject} starts in {minutes} min{via}."
+            : $"{m.Subject} is starting now{via}!";
+        Log($"Meeting alert: {alert.Kind}"); // the title stays out of the log
+
+        // The notification comes even while paused; the walk-in doesn't.
+        if (_settings.Meetings.Toast)
+            _tray?.ShowNotification("Chaathan: meeting", message);
+        if (!_engine.IsPaused)
+            Enqueue(new Appearance(message, Mood.Surprised,
+                alert.Kind == MeetingAlertKind.Soon ? Pose.Walk : Pose.Run, BubbleKind.Meeting, Meeting: m));
+    }
+
+    private void OnMeetingAnswered(Meeting m, ReminderOutcome outcome)
+    {
+        switch (outcome)
+        {
+            case ReminderOutcome.Join:
+                JoinMeeting(m);
+                break;
+            case ReminderOutcome.Done:
+                _meetingAlerts.Handled(m);
+                break;
+            case ReminderOutcome.NextTime:
+                _meetingAlerts.Snooze(m, DateTime.Now.AddMinutes(2));
+                break;
+            // Missed: no answer, so the "starting now" nudge still comes.
+        }
+    }
+
+    /// <summary>Opens the call in the browser or its app. Only https links are opened.</summary>
+    private void JoinMeeting(Meeting m)
+    {
+        _meetingAlerts.Handled(m);
+        if (!MeetingLinks.IsSafe(m.JoinUrl))
+        {
+            Log("Not opening a meeting link that isn't https.");
+            return;
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo(m.JoinUrl!) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Log("Could not open the meeting link: " + ex.Message);
+        }
+    }
+
+    private void ShowMeetings()
+    {
+        if (_meetingsWindow is null)
+        {
+            _meetingsWindow = new MeetingsWindow(_meetings, JoinMeeting);
+            _meetingsWindow.Closed += (_, _) => _meetingsWindow = null;
+        }
+        _meetingsWindow.Show();
+        _meetingsWindow.WindowState = WindowState.Normal;
+        _meetingsWindow.Activate();
+    }
+
+    private MenuItem BuildMeetingsMenu()
+    {
+        var meetings = new MenuItem { Header = "Meetings" };
+        meetings.Items.Add(Item("Show meetings...", ShowMeetings));
+
+        _meetingLeadItem = new MenuItem { Header = "Remind me" };
+        foreach (var minutes in MeetingLeadChoices)
+        {
+            var choice = new MenuItem
+            {
+                Header = minutes == 0 ? "Off" : $"{minutes} minute{(minutes == 1 ? "" : "s")} before",
+                Tag = minutes,
+                IsCheckable = true,
+            };
+            choice.Click += (_, _) =>
+            {
+                _settings.Meetings.LeadMinutes = minutes;
+                Save();
+            };
+            _meetingLeadItem.Items.Add(choice);
+        }
+        meetings.Items.Add(_meetingLeadItem);
+
+        _meetingNudgeItem = Toggle("Nudge again when it starts", v => _settings.Meetings.StartingNudge = v);
+        _meetingToastItem = Toggle("Windows notification", v => _settings.Meetings.Toast = v);
+        _meetingAgendaItem = Toggle("Morning agenda", v => _settings.Meetings.MorningAgenda = v);
+        meetings.Items.Add(_meetingNudgeItem);
+        meetings.Items.Add(_meetingToastItem);
+        meetings.Items.Add(_meetingAgendaItem);
+        meetings.Items.Add(new Separator());
+
+        // Signing out happens in the window, which asks first.
+        _meetingAccountItem = new MenuItem();
+        _meetingAccountItem.Click += async (_, _) =>
+        {
+            ShowMeetings();
+            if (_meetings.Status == MeetingsStatus.SignedOut)
+                await _meetings.SignInAsync();
+        };
+        meetings.Items.Add(_meetingAccountItem);
+        return meetings;
+
+        MenuItem Toggle(string header, Action<bool> set)
+        {
+            var item = new MenuItem { Header = header, IsCheckable = true };
+            item.Click += (_, _) =>
+            {
+                set(item.IsChecked);
+                Save();
+            };
+            return item;
+        }
+    }
+
+    private void RefreshMeetingsMenu()
+    {
+        var next = _meetings.Next(DateTime.Now);
+        _nextMeetingItem.Header = next is null ? "" : $"Meeting: {Shorten(next.Subject)} at {FormatWhen(next.Start)}";
+        _nextMeetingItem.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;
+
+        var s = _settings.Meetings;
+        foreach (MenuItem choice in _meetingLeadItem.Items)
+            choice.IsChecked = (int)choice.Tag == s.LeadMinutes;
+        _meetingNudgeItem.IsChecked = s.StartingNudge;
+        _meetingToastItem.IsChecked = s.Toast;
+        _meetingAgendaItem.IsChecked = s.MorningAgenda;
+        _meetingAccountItem.Header = _meetings.Status switch
+        {
+            MeetingsStatus.SetupNeeded => "Set up Google Calendar...",
+            MeetingsStatus.SigningIn => "Signing in...",
+            MeetingsStatus.SignedOut => "Sign in to Google...",
+            _ => $"Signed in{(_meetings.Account is { } a ? $" as {a}" : "")}...",
+        };
+
+        static string Shorten(string text) => text.Length <= 30 ? text : text[..29] + "…";
     }
 
     // ---- theme -------------------------------------------------------------------------
@@ -320,6 +519,8 @@ public partial class App : Application
         menu.Items.Add(new MenuItem { Header = "Chaathan", IsEnabled = false, FontWeight = FontWeights.Bold });
         _nextItem = new MenuItem { IsEnabled = false };
         menu.Items.Add(_nextItem);
+        _nextMeetingItem = new MenuItem { IsEnabled = false, Visibility = Visibility.Collapsed };
+        menu.Items.Add(_nextMeetingItem);
         menu.Items.Add(new Separator());
 
         menu.Items.Add(Item("Call Chaathan now", ShowWaterPreview));
@@ -332,6 +533,8 @@ public partial class App : Application
             Save();
         };
         menu.Items.Add(_vitalsItem);
+
+        menu.Items.Add(BuildMeetingsMenu());
 
         menu.Items.Add(Item("Bluetooth devices...", ShowBluetooth));
 
@@ -492,6 +695,7 @@ public partial class App : Application
             choice.IsChecked = (int)choice.Tag == water.IntervalMinutes;
         _pauseItem.Header = _engine.IsPaused ? "Resume reminders" : "Pause for 1 hour";
         _startupItem.IsChecked = StartupRegistration.IsEnabled();
+        RefreshMeetingsMenu();
         _soundItem.IsChecked = _settings.Sound;
         _vitalsItem.IsChecked = _settings.ShowVitals;
         foreach (MenuItem choice in _batteryItem.Items)

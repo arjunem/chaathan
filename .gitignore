@@ -6,6 +6,10 @@
 # dotenv files
 .env
 
+# Google OAuth client files belong in %AppData%\Chaathan, never in the repo
+google-client.json
+client_secret*.json
+
 # User-specific files
 *.rsuser
 *.suo

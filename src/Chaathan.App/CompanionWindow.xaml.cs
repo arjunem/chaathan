@@ -9,13 +9,29 @@ using Chaathan.Core;
 
 namespace Chaathan.App;
 
-/// <summary>What to say and how to arrive. Reminder is null for greetings and previews.</summary>
+/// <summary>Which buttons the speech bubble offers.</summary>
+public enum BubbleKind
+{
+    /// <summary>Just "OK": greetings, alerts, the agenda.</summary>
+    Info,
+    /// <summary>The water question: "Yes, I will" and "Remind me next time".</summary>
+    Drink,
+    /// <summary>A meeting: "Join" (when it has a link), "OK" and "Snooze 2 min".</summary>
+    Meeting,
+}
+
+/// <summary>What to say and how to arrive. Reminder is null for greetings and previews;
+/// Meeting is set for meeting reminders.</summary>
 public sealed record Appearance(
     string Message,
     Mood Mood,
     Pose Pose,
-    bool AsksToDrink,
-    ReminderDefinition? Reminder = null);
+    BubbleKind Kind,
+    ReminderDefinition? Reminder = null,
+    Meeting? Meeting = null)
+{
+    public bool AsksToDrink => Kind == BubbleKind.Drink;
+}
 
 /// <summary>
 /// The see-through, always-on-top window that carries Chaathan along the top of the taskbar.
@@ -135,7 +151,8 @@ public partial class CompanionWindow : Window
             _blinkTimer.Start();
 
             _answer = new TaskCompletionSource<ReminderOutcome>(); // clicks count while he talks
-            ShowBubble(a.AsksToDrink ? _voice.Ask ?? a.Message : a.Message, a.AsksToDrink);
+            ShowBubble(a.AsksToDrink ? _voice.Ask ?? a.Message : a.Message, a.Kind,
+                canJoin: MeetingLinks.IsSafe(a.Meeting?.JoinUrl));
             // A greeting isn't the water question, so it gets the effect, not the recorded question.
             var asked = _sound.PlayAsync(SoundCue.Ask, ownWords: a.AsksToDrink);
             await TalkAsync(TimeSpan.FromSeconds(2.4), asked, _answer.Task);
@@ -149,13 +166,20 @@ public partial class CompanionWindow : Window
 
             _blinkTimer.Stop();
             Buttons.Visibility = Visibility.Collapsed;
-            if (outcome == ReminderOutcome.Done)
-                await ShazamAwayAsync(a, side, plan);
+            if (outcome is ReminderOutcome.Done or ReminderOutcome.Join)
+                await ShazamAwayAsync(a, outcome, side, plan);
             else if (a.AsksToDrink)
                 if (_voice.SkipStyle == SkipStyle.Angry)
                     await HuffAwayAsync(side, plan);
                 else
                     await TrudgeAwayAsync(outcome, side, plan);
+            else if (a.Kind == BubbleKind.Meeting && outcome == ReminderOutcome.NextTime)
+            {
+                MessageText.Text = "Okay, I'll come back in 2 minutes.";
+                await Task.Delay(1500);
+                HideBubble();
+                await LeaveAsync(a.Pose, side, plan);
+            }
             else // an unanswered greeting just leaves quietly
             {
                 HideBubble();
@@ -487,10 +511,11 @@ public partial class CompanionWindow : Window
     }
 
     /// <summary>"Yes": he is delighted, hops twice, and vanishes in a flash.</summary>
-    private async Task ShazamAwayAsync(Appearance a, ScreenSide side, StagePlan plan)
+    private async Task ShazamAwayAsync(Appearance a, ReminderOutcome outcome, ScreenSide side, StagePlan plan)
     {
-        MessageText.Text = a.AsksToDrink
-            ? _voice.YesReply ?? DoneLines[_random.Next(DoneLines.Length)]
+        MessageText.Text = a.AsksToDrink ? _voice.YesReply ?? DoneLines[_random.Next(DoneLines.Length)]
+            : a.Kind == BubbleKind.Meeting
+                ? outcome == ReminderOutcome.Join ? "Go go go! All the best!" : "Okay! Don't be late!"
             : "Hehe!";
         _rig?.ShowPose("stand");
         _rig?.ApplyMood(Mood.Laugh);
@@ -594,13 +619,15 @@ public partial class CompanionWindow : Window
         await MoveToAsync(plan.HiddenX, WalkSpeed, Stomp);
     }
 
-    private void ShowBubble(string message, bool asksToDrink)
+    private void ShowBubble(string message, BubbleKind kind, bool canJoin)
     {
         MessageText.Text = message;
         Buttons.Visibility = Visibility.Visible;
-        NextTimeButton.Visibility = asksToDrink ? Visibility.Visible : Visibility.Collapsed;
-        YesButton.Content = asksToDrink ? _voice.YesButton ?? "Yes, I will" : "OK";
-        NextTimeButton.Content = _voice.SkipButton ?? "Remind me next time";
+        NextTimeButton.Visibility = kind == BubbleKind.Info ? Visibility.Collapsed : Visibility.Visible;
+        JoinButton.Visibility = kind == BubbleKind.Meeting && canJoin ? Visibility.Visible : Visibility.Collapsed;
+        YesButton.Content = kind == BubbleKind.Drink ? _voice.YesButton ?? "Yes, I will" : "OK";
+        NextTimeButton.Content = kind == BubbleKind.Meeting ? "Snooze 2 min"
+            : _voice.SkipButton ?? "Remind me next time";
         Bubble.IsHitTestVisible = true;
         Bubble.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200)));
     }
@@ -632,6 +659,8 @@ public partial class CompanionWindow : Window
     private void OnYesClick(object sender, RoutedEventArgs e) => _answer?.TrySetResult(ReminderOutcome.Done);
 
     private void OnNextTimeClick(object sender, RoutedEventArgs e) => _answer?.TrySetResult(ReminderOutcome.NextTime);
+
+    private void OnJoinClick(object sender, RoutedEventArgs e) => _answer?.TrySetResult(ReminderOutcome.Join);
 
     private void OnCharacterClick(object sender, MouseButtonEventArgs e) => _answer?.TrySetResult(ReminderOutcome.Done);
 
