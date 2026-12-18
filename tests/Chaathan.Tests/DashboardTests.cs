@@ -1,0 +1,409 @@
+using System.Text.Json;
+using Chaathan.Core;
+using Xunit;
+
+namespace Chaathan.Tests;
+
+public sealed class DashboardTests
+{
+    private static readonly DateTime Now = new(2026, 12, 18, 14, 30, 0, DateTimeKind.Local);
+    private static readonly DateOnly Today = DateOnly.FromDateTime(Now);
+    private static readonly Change C = new("pc1", Now);
+
+    private static CommandResult Send(Journal j, DashboardSettings s, object message) =>
+        DashboardCommands.Apply(JsonSerializer.Serialize(message), j, s, C);
+
+    // ---- widgets -----------------------------------------------------------------------------
+
+    [Fact]
+    public void Default_layout_has_every_widget_once_in_catalog_order()
+    {
+        var layout = WidgetLayout.Defaults();
+        Assert.Equal(WidgetCatalog.All.Select(k => k.Id), layout.Select(p => p.Id));
+        Assert.All(layout, p => Assert.True(p.Visible));
+    }
+
+    [Fact]
+    public void Normalize_drops_unknown_and_duplicate_widgets_fixes_sizes_and_adds_new_ones()
+    {
+        var saved = new List<WidgetPlacement>
+        {
+            new() { Id = "water", Size = "9x9", Order = 0, Visible = false },
+            new() { Id = "gone", Size = "1x1", Order = 1 },
+            new() { Id = "water", Size = "2x1", Order = 2 },
+            new() { Id = "notes", Size = "2x2", Order = 3 },
+        };
+
+        var layout = WidgetLayout.Normalize(saved);
+
+        Assert.Equal(WidgetCatalog.All.Count, layout.Count);
+        Assert.Equal(["water", "notes"], layout.Take(2).Select(p => p.Id));
+        Assert.Equal("1x1", layout[0].Size); // 9x9 isn't a water size
+        Assert.False(layout[0].Visible);
+        Assert.Equal("2x2", layout[1].Size);
+        Assert.Equal(Enumerable.Range(0, layout.Count), layout.Select(p => p.Order));
+    }
+
+    [Fact]
+    public void Old_settings_without_a_dashboard_load_the_defaults()
+    {
+        var folder = Directory.CreateTempSubdirectory("chaathan-settings").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "settings.json"), """{ "Character": "Chaathan Fluid", "Dashboard": null }""");
+            var settings = new SettingsStore(folder).Load();
+            Assert.Equal("glass", settings.Dashboard.Theme);
+            Assert.Equal(DashboardSettings.DefaultHotkey, settings.Dashboard.Hotkey);
+            Assert.False(settings.Dashboard.ListenForVoice);
+            Assert.Equal(WidgetCatalog.All.Count, settings.Dashboard.Widgets.Count);
+            Assert.True(settings.EnsureDeviceId());
+            Assert.False(settings.EnsureDeviceId());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    // ---- hotkey and voice --------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Ctrl+Alt+D", HotkeyModifiers.Ctrl | HotkeyModifiers.Alt, "D")]
+    [InlineData("win + shift + f9", HotkeyModifiers.Win | HotkeyModifiers.Shift, "F9")]
+    [InlineData("Control+1", HotkeyModifiers.Ctrl, "1")]
+    public void Hotkeys_are_read(string text, HotkeyModifiers modifiers, string key) =>
+        Assert.Equal(new Hotkey(modifiers, key), Hotkey.Parse(text));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("D")]
+    [InlineData("Shift+D")] // would take a capital D from every app
+    [InlineData("Ctrl+Alt")]
+    [InlineData("Ctrl+D+E")]
+    [InlineData("Ctrl+Space")]
+    [InlineData("Ctrl+F25")]
+    public void Unusable_hotkeys_are_refused(string text) => Assert.Null(Hotkey.Parse(text));
+
+    [Fact]
+    public void Hotkeys_print_back_the_same_way() => Assert.Equal("Ctrl+Alt+D", Hotkey.Parse("alt+ctrl+d")!.ToString());
+
+    [Fact]
+    public void Dashboard_can_be_said_only_when_the_bubble_offers_it()
+    {
+        Assert.DoesNotContain("dashboard", VoiceCommands.For(canSkip: true, canJoin: false).Keys);
+        var phrases = VoiceCommands.For(canSkip: true, canJoin: false, canOpenDashboard: true);
+        Assert.Equal(ReminderOutcome.Dashboard, phrases["dashboard"]);
+        Assert.Equal(ReminderOutcome.Done, phrases["yes"]);
+    }
+
+    // ---- week --------------------------------------------------------------------------------
+
+    private static DateTime T(int day, int hour, int minute = 0) => new(2026, 12, day, hour, minute, 0);
+
+    [Fact]
+    public void Overlapping_blocks_sit_side_by_side_and_others_take_the_full_width()
+    {
+        var blocks = new[]
+        {
+            ("review", T(18, 15), T(18, 16)),
+            ("vendor", T(18, 15, 30), T(18, 16, 30)),
+            ("walk", T(18, 19), T(18, 19, 30)),
+        };
+
+        var placed = WeekLayout.Arrange(blocks, b => b.Item2, b => b.Item3).ToDictionary(p => p.Item.Item1);
+
+        Assert.Equal((0, 2), (placed["review"].Column, placed["review"].Columns));
+        Assert.Equal((1, 2), (placed["vendor"].Column, placed["vendor"].Columns));
+        Assert.Equal((0, 1), (placed["walk"].Column, placed["walk"].Columns));
+    }
+
+    [Fact]
+    public void A_free_column_is_reused_inside_a_busy_stretch()
+    {
+        var blocks = new[]
+        {
+            ("long", T(18, 9), T(18, 12)),
+            ("a", T(18, 9), T(18, 10)),
+            ("b", T(18, 10), T(18, 11)),
+        };
+        var placed = WeekLayout.Arrange(blocks, b => b.Item2, b => b.Item3).ToDictionary(p => p.Item.Item1);
+        Assert.Equal(1, placed["a"].Column);
+        Assert.Equal(1, placed["b"].Column);
+        Assert.All(placed.Values, p => Assert.Equal(2, p.Columns));
+    }
+
+    [Fact]
+    public void Week_numbers_count_only_the_days_so_far()
+    {
+        var j = new Journal();
+        j.AddWater(new Change("pc", T(14, 10)), 4); // Monday
+        j.AddWater(new Change("pc", T(18, 10)), 8); // Friday, today
+        var meetings = new[]
+        {
+            new Meeting("m1", "Standup", T(15, 10), T(15, 10, 30)),
+            new Meeting("m2", "Holiday", T(16, 0), T(17, 0), IsAllDay: true),
+        };
+
+        var n = WeekStats.For(j, new DateOnly(2026, 12, 14), Today, meetings);
+
+        Assert.Equal(2.4, n.WaterPerDay); // 12 glasses over 5 days
+        Assert.Null(n.SleepPerNight);
+        Assert.Equal(0.5, n.MeetingHours); // the all-day holiday doesn't count
+        Assert.Null(WeekStats.For(j, new DateOnly(2026, 12, 21), Today, null).WaterPerDay); // next week hasn't started
+    }
+
+    // ---- snapshot ----------------------------------------------------------------------------
+
+    private static DashboardSnapshot Snap(Journal j, DashboardSettings? s = null, IReadOnlyList<Meeting>? upcoming = null) =>
+        DashboardSnapshot.Build(new DashboardInput(j, s ?? new DashboardSettings(), Now,
+            new MeetingsInfo("ready", null, "me@example.com", Now), upcoming ?? [], 0, upcoming ?? [], []));
+
+    [Fact]
+    public void Snapshot_shows_today_and_the_week_behind_it()
+    {
+        var j = new Journal();
+        j.AddWater(C, 4);
+        var snap = Snap(j);
+
+        Assert.Equal("2026-12-18", snap.Today);
+        Assert.Equal("DEC 18", snap.MonthDay);
+        Assert.Equal("Good afternoon.", snap.Greeting);
+        Assert.Equal(4, snap.Water.Today);
+        Assert.Equal(7, snap.Water.Week.Count);
+        Assert.True(snap.Water.Week[^1].IsToday);
+        Assert.Equal("December 14 – 20", snap.Week.Title);
+        Assert.Equal(365, snap.Year.Heat.Count);
+        Assert.Equal(-1, snap.Year.Heat[^1].Shade); // Dec 31 is still ahead
+    }
+
+    [Fact]
+    public void Snapshot_lists_open_notes_first_and_finds_the_next_meeting()
+    {
+        var j = new Journal();
+        var first = j.AddNote(C, "First")!;
+        j.AddNote(C, "Second");
+        j.ToggleNote(C, first.Id);
+        var meetings = new[]
+        {
+            new Meeting("past", "Standup", T(18, 10), T(18, 10, 15)),
+            new Meeting("next", "Design review", T(18, 15), T(18, 16), JoinUrl: "https://meet.google.com/abc-defg-hij"),
+        };
+
+        var snap = Snap(j, upcoming: meetings);
+
+        Assert.Equal(["Second", "First"], snap.Notes.Select(n => n.Text));
+        Assert.Equal("next", snap.Meetings.Next!.Id);
+        Assert.True(snap.Meetings.Today.Single(m => m.Id == "past").Past);
+        Assert.True(snap.Meetings.Today.Single(m => m.Id == "next").CanJoin);
+        Assert.Contains(snap.Week.Days.Single(d => d.IsToday).Blocks, b => b.MeetingId == "next");
+    }
+
+    [Fact]
+    public void Habits_with_a_time_show_on_the_week_calendar()
+    {
+        var j = new Journal();
+        var habit = j.LiveHabits.First();
+        habit.At = new TimeOnly(7, 0);
+        var snap = Snap(j);
+        Assert.All(snap.Week.Days, d => Assert.Contains(d.Blocks, b => b.Kind == "habit" && b.Start == 7));
+    }
+
+    // ---- commands ----------------------------------------------------------------------------
+
+    [Fact]
+    public void Commands_change_the_journal()
+    {
+        var j = new Journal();
+        var s = new DashboardSettings();
+
+        Assert.Equal(CommandEffect.Journal, Send(j, s, new { type = "water.add", delta = 1 }).Effect);
+        Assert.Equal(CommandEffect.Journal, Send(j, s, new { type = "sleep.set", bed = "23:30", wake = "7:00" }).Effect);
+        Assert.Equal(CommandEffect.Journal, Send(j, s, new { type = "note.add", text = "Buy flowers" }).Effect);
+        Assert.Equal(CommandEffect.Journal, Send(j, s, new { type = "reading.add", minutes = 10, pages = 5 }).Effect);
+
+        Assert.Equal(1, j.Glasses(Today));
+        Assert.Equal(7.5, j.SleepOn(Today)!.Hours);
+        Assert.Single(j.LiveNotes);
+        Assert.Equal(10, j.ReadingMinutes(Today));
+    }
+
+    [Fact]
+    public void A_command_that_changes_nothing_says_so()
+    {
+        var j = new Journal();
+        var s = new DashboardSettings();
+        Assert.Equal(CommandEffect.None, Send(j, s, new { type = "water.add", delta = -1 }).Effect); // already 0
+        Assert.Equal(CommandEffect.None, Send(j, s, new { type = "note.toggle", id = Guid.NewGuid().ToString() }).Effect);
+        Assert.Equal(CommandEffect.None, Send(j, s, new { type = "sleep.set", bed = "25:99" }).Effect);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not json")]
+    [InlineData("[]")]
+    [InlineData("""{"type":"rm -rf"}""")]
+    [InlineData("""{"type":"water.add","delta":"lots"}""")]
+    [InlineData("""{"type":"note.add","text":12}""")]
+    public void Bad_messages_are_ignored(string json) =>
+        Assert.Equal(CommandEffect.None, DashboardCommands.Apply(json, new Journal(), new DashboardSettings(), C).Effect);
+
+    [Fact]
+    public void Numbers_from_the_page_are_limited()
+    {
+        var j = new Journal();
+        Send(j, new DashboardSettings(), new { type = "water.add", delta = 1000 });
+        Assert.Equal(5, j.Glasses(Today));
+    }
+
+    [Fact]
+    public void Look_and_layout_change_the_settings_within_limits()
+    {
+        var j = new Journal();
+        var s = new DashboardSettings();
+
+        Assert.Equal(CommandEffect.Look, Send(j, s, new { type = "look.set", theme = "ocean", shade = 140, hue = -20 }).Effect);
+        Assert.Equal(("ocean", 100, 0), (s.Theme, s.Shade, s.Hue));
+        Send(j, s, new { type = "look.set", theme = "<script>" });
+        Assert.Equal("ocean", s.Theme);
+
+        var result = Send(j, s, new { type = "layout.set", widgets = new[] { new { id = "water", size = "2x2", visible = false, order = 0 } } });
+        Assert.Equal(CommandEffect.Layout, result.Effect);
+        Assert.Equal("water", s.Widgets[0].Id);
+        Assert.False(s.Widgets[0].Visible);
+        Assert.Equal(WidgetCatalog.All.Count, s.Widgets.Count);
+    }
+
+    [Fact]
+    public void Join_and_week_commands_are_passed_on()
+    {
+        var j = new Journal();
+        var s = new DashboardSettings();
+        Assert.Equal(new CommandResult(CommandEffect.Join, "abc"), Send(j, s, new { type = "meeting.join", id = "abc" }));
+        Assert.Equal(new CommandResult(CommandEffect.ShowWeek, WeekOffset: 52), Send(j, s, new { type = "week.show", offset = 999 }));
+    }
+
+    [Theory]
+    [InlineData("drag", WindowAction.Drag)]
+    [InlineData("toggle", WindowAction.Toggle)]
+    [InlineData("screen", WindowAction.NextScreen)]
+    [InlineData("min", WindowAction.Minimize)]
+    public void Window_commands_are_passed_on(string action, WindowAction expected)
+    {
+        var r = Send(new Journal(), new DashboardSettings(), new { type = "window", action });
+        Assert.Equal(CommandEffect.Window, r.Effect);
+        Assert.Equal(expected, r.Window);
+    }
+
+    [Fact]
+    public void Unknown_window_command_does_nothing()
+    {
+        Assert.Equal(CommandResult.Nothing, Send(new Journal(), new DashboardSettings(), new { type = "window", action = "maximize" }));
+        Assert.Equal(CommandResult.Nothing, Send(new Journal(), new DashboardSettings(), new { type = "window" }));
+    }
+
+    [Fact]
+    public void Old_settings_without_a_window_place_open_full_screen()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "chaathan-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "settings.json"), """{ "Dashboard": { "Theme": "ember", "Window": null } }""");
+            var s = new SettingsStore(dir).Load();
+            Assert.False(s.Dashboard.Window.Floating);
+            Assert.Null(s.Dashboard.Window.Bounds);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+}
+
+public sealed class WindowGeometryTests
+{
+    // Two 1920x1080 monitors side by side, each with a 48 px taskbar at the bottom.
+    private static readonly ScreenArea Left = new(new(0, 0, 1920, 1080), new(0, 0, 1920, 1032));
+    private static readonly ScreenArea Right = new(new(1920, 0, 1920, 1080), new(1920, 0, 1920, 1032));
+    private static readonly IReadOnlyList<ScreenArea> Both = WindowGeometry.Ordered([Right, Left]);
+
+    [Fact]
+    public void Screens_are_ordered_left_to_right()
+    {
+        Assert.Equal(Left, Both[0]);
+        Assert.Equal(Right, Both[1]);
+    }
+
+    [Fact]
+    public void A_window_belongs_to_the_screen_holding_most_of_it()
+    {
+        Assert.Equal(1, WindowGeometry.ScreenOf(Both, new ScreenRect(1800, 100, 800, 600)));
+        Assert.Equal(0, WindowGeometry.ScreenOf(Both, new ScreenRect(1500, 100, 800, 600)));
+        Assert.Equal(1, WindowGeometry.ScreenAt(Both, 2000, 10));
+        Assert.Equal(0, WindowGeometry.ScreenAt(Both, -50, 10)); // off every screen: the first
+    }
+
+    [Fact]
+    public void First_float_is_three_quarters_centred_in_the_free_area()
+    {
+        Assert.Equal(new ScreenRect(240, 129, 1440, 774), WindowGeometry.Centered(Left.Work));
+    }
+
+    [Fact]
+    public void Saved_bounds_come_back_when_still_on_a_screen()
+    {
+        var saved = new ScreenRect(2100, 80, 1000, 700);
+        Assert.Equal(saved, WindowGeometry.Restore(saved, Both, Left));
+    }
+
+    [Fact]
+    public void Saved_bounds_on_an_unplugged_monitor_start_fresh()
+    {
+        var saved = new ScreenRect(2100, 80, 1000, 700);
+        Assert.Equal(WindowGeometry.Centered(Left.Work), WindowGeometry.Restore(saved, [Left], Left));
+        Assert.Equal(WindowGeometry.Centered(Left.Work), WindowGeometry.Restore(null, Both, Left));
+    }
+
+    [Fact]
+    public void Saved_bounds_hanging_off_the_edge_are_pulled_in()
+    {
+        var r = WindowGeometry.Restore(new ScreenRect(1500, 600, 800, 600), [Left], Left);
+        Assert.Equal(new ScreenRect(1120, 432, 800, 600), r);
+    }
+
+    [Fact]
+    public void Moving_to_the_next_screen_keeps_the_relative_place()
+    {
+        var r = WindowGeometry.MoveTo(new ScreenRect(0, 0, 960, 516), Left.Work, Right.Work);
+        Assert.Equal(new ScreenRect(1920, 0, 960, 516), r);
+        var centred = WindowGeometry.Centered(Left.Work);
+        Assert.Equal(WindowGeometry.Centered(Right.Work), WindowGeometry.MoveTo(centred, Left.Work, Right.Work));
+    }
+
+    [Fact]
+    public void Moving_to_a_smaller_screen_shrinks_the_window()
+    {
+        var small = new ScreenRect(1920, 0, 1280, 720);
+        var r = WindowGeometry.MoveTo(new ScreenRect(100, 100, 1600, 900), Left.Work, small);
+        Assert.Equal(1280, r.Width);
+        Assert.Equal(720, r.Height);
+        Assert.Equal(small.Left, r.Left);
+    }
+
+    [Fact]
+    public void Pulling_out_keeps_the_pointer_on_the_bar()
+    {
+        // Grabbed three quarters along the bar: the floating window is three quarters along too.
+        var r = WindowGeometry.PullOut(Left.Bounds, new ScreenRect(0, 0, 1000, 700), 1440, 30);
+        Assert.Equal(new ScreenRect(690, 6, 1000, 700), r);
+    }
+
+    [Fact]
+    public void Fit_never_goes_below_the_minimum_unless_the_screen_is_smaller()
+    {
+        var work = new ScreenRect(0, 0, 1920, 1032);
+        Assert.Equal(WindowGeometry.MinWidth, WindowGeometry.Fit(new ScreenRect(10, 10, 100, 100), work).Width);
+        var tiny = new ScreenRect(0, 0, 500, 300);
+        Assert.Equal(tiny, WindowGeometry.Fit(new ScreenRect(0, 0, 900, 900), tiny));
+    }
+}

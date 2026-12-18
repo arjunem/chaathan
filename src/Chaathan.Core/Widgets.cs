@@ -1,0 +1,104 @@
+namespace Chaathan.Core;
+
+/// <summary>A widget the dashboard can show, the tab it lives on and the sizes it fits ("2x1" = 2 columns, 1 row).</summary>
+public sealed record WidgetKind(string Id, string Tab, string Label, string[] Sizes);
+
+/// <summary>Where one widget is on this PC's dashboard. Kept in settings.json, not synced.</summary>
+public sealed class WidgetPlacement
+{
+    public string Id { get; set; } = "";
+    public string Size { get; set; } = "";
+    public bool Visible { get; set; } = true;
+    public int Order { get; set; }
+}
+
+/// <summary>The dashboard's look and how to open it, on this PC.</summary>
+public sealed class DashboardSettings
+{
+    public const string DefaultHotkey = "Ctrl+Alt+D";
+
+    public string Theme { get; set; } = "glass";
+    /// <summary>Glass only: 0 clear to 100 dark.</summary>
+    public int Shade { get; set; } = 35;
+    /// <summary>Glass only: how far the background's colours are turned, 0-359 degrees.</summary>
+    public int Hue { get; set; }
+    public string Hotkey { get; set; } = DefaultHotkey;
+    /// <summary>Keep the microphone open for "Chaathan dashboard". Off unless turned on.</summary>
+    public bool ListenForVoice { get; set; }
+    public List<WidgetPlacement> Widgets { get; set; } = WidgetLayout.Defaults();
+    /// <summary>Full screen or floating, and where the floating window was.</summary>
+    public DashboardWindowPlace Window { get; set; } = new();
+}
+
+/// <summary>
+/// The dashboard window on this PC. The floating window's bounds are in screen pixels; a width of
+/// 0 means it hasn't floated yet.
+/// </summary>
+public sealed class DashboardWindowPlace
+{
+    public bool Floating { get; set; }
+    public int Left { get; set; }
+    public int Top { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+
+    public ScreenRect? Bounds => Width > 0 && Height > 0 ? new ScreenRect(Left, Top, Width, Height) : null;
+
+    public void Remember(ScreenRect r) => (Left, Top, Width, Height) = (r.Left, r.Top, r.Width, r.Height);
+}
+
+public static class WidgetCatalog
+{
+    public const string Today = "today", Week = "week", Year = "year";
+
+    public static readonly string[] Themes = ["glass", "ember", "ocean", "forest", "paper", "violet", "mono"];
+
+    /// <summary>In their default order.</summary>
+    public static readonly IReadOnlyList<WidgetKind> All =
+    [
+        new("hero", Today, "Today", ["2x1", "2x2"]),
+        new("calendar", Today, "Calendar", ["1x1", "2x1", "1x2", "2x2"]),
+        new("meetings", Today, "Meetings", ["1x1", "2x1", "1x2", "2x2"]),
+        new("notes", Today, "Notes", ["1x2", "2x1", "2x2"]),
+        new("water", Today, "Water", ["1x1", "2x1", "2x2"]),
+        new("sleep", Today, "Sleep", ["1x1", "2x1", "2x2"]),
+        new("habits", Today, "Habits", ["1x2", "2x1", "2x2"]),
+        new("reading", Today, "Reading", ["2x1", "2x2"]),
+        new("weekcal", Week, "Week calendar", ["4x2", "3x2"]),
+        new("weeknums", Week, "Week in numbers", ["4x1", "2x2"]),
+        new("areas", Year, "Life areas", ["2x2", "4x2"]),
+        new("radar", Year, "Balance", ["2x2", "1x2"]),
+        new("heatmap", Year, "Year heatmap", ["4x1"]),
+    ];
+
+    public static WidgetKind? Find(string? id) => All.FirstOrDefault(k => k.Id == id);
+}
+
+public static class WidgetLayout
+{
+    public static List<WidgetPlacement> Defaults() =>
+        [.. WidgetCatalog.All.Select((k, i) => new WidgetPlacement { Id = k.Id, Size = k.Sizes[0], Order = i })];
+
+    /// <summary>
+    /// A layout that can be trusted: each known widget once, in saved order, with a size it
+    /// fits. Unknown widgets go; ones added in a later version join at the end, showing.
+    /// </summary>
+    public static List<WidgetPlacement> Normalize(IEnumerable<WidgetPlacement>? saved)
+    {
+        var result = new List<WidgetPlacement>();
+        foreach (var p in (saved ?? []).Where(p => p is not null).OrderBy(p => p.Order))
+        {
+            if (WidgetCatalog.Find(p.Id) is not { } kind || result.Any(r => r.Id == kind.Id)) continue;
+            result.Add(new WidgetPlacement
+            {
+                Id = kind.Id,
+                Size = kind.Sizes.Contains(p.Size) ? p.Size : kind.Sizes[0],
+                Visible = p.Visible,
+            });
+        }
+        foreach (var kind in WidgetCatalog.All.Where(k => result.All(r => r.Id != k.Id)))
+            result.Add(new WidgetPlacement { Id = kind.Id, Size = kind.Sizes[0] });
+        for (var i = 0; i < result.Count; i++) result[i].Order = i;
+        return result;
+    }
+}

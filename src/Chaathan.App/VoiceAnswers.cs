@@ -104,7 +104,7 @@ public sealed class VoiceAnswers : IDisposable
     }
 
     /// <summary>The recognizer for the Windows display language, else any English one, else any.</summary>
-    private static RecognizerInfo? PickRecognizer()
+    internal static RecognizerInfo? PickRecognizer()
     {
         var installed = SpeechRecognitionEngine.InstalledRecognizers();
         var ui = CultureInfo.CurrentUICulture;
@@ -123,7 +123,7 @@ public sealed class VoiceAnswers : IDisposable
         {
             if (_heard is not { } heard || !_phrases.TryGetValue(VoiceCommands.Clean(text), out var outcome)) return;
             App.Log($"Voice answers: heard \"{text}\" ({e.Result.Confidence:0.00}).");
-            Stop();
+            if (outcome != ReminderOutcome.Dashboard) Stop(); // "dashboard" isn't an answer: keep listening
             heard(outcome);
         });
     }

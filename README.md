@@ -21,6 +21,15 @@ whether you have had some water.
   "next time", "later", "venda", "pinne"), or "join" for a meeting. A character can add its own
   words in any language. It uses Windows' own offline speech recognizer, listens only
   while the bubble is waiting for you, and can be turned off with **Answer by voice**.
+- A full-screen dashboard with Today, Week and Year tabs: a month calendar and today's meetings,
+  water (each "yes" to the water reminder adds a glass), sleep, reading, a notes checklist,
+  habits with streaks, a week calendar with the week in numbers, life-area scores with a radar,
+  and a year heatmap of goals met. Widgets can be hidden, resized and rearranged, and it has
+  seven themes, including a glass theme with shade and colour sliders. Open it by
+  double-clicking the tray icon, from the tray menu, with **Ctrl+Alt+D**, or by saying
+  "dashboard" while a bubble waits. See [the dashboard](docs/Dashboard.md).
+- **Listen for "Chaathan dashboard"** (off by default) opens the dashboard by voice at any time.
+  While it is on, the microphone stays open, listening only for that phrase.
 - Small, medium and large sizes, from the left or right edge of the screen.
 - Light and dark themes.
 - Add your own characters, each with its own words and recorded voice.
@@ -31,7 +40,8 @@ whether you have had some water.
 - Reads your Google Calendar (read-only): lists today's and tomorrow's meetings, walks in a few
   minutes before each one with a **Join** button, nudges you again as it starts, sends a Windows
   notification, and tells you the day's meetings each morning. See [Meetings](#meetings).
-- Lives in the tray and never steals keyboard focus from your work.
+- Lives in the tray and never steals keyboard focus from your work (only the dashboard takes
+  focus, when you open it).
 
 ## Install
 
@@ -57,7 +67,11 @@ dotnet run --project src/Chaathan.App
 ## Using it
 
 Chaathan's face sits in the tray, near the clock (it may be under the ^ arrow). Double-click it
-to call him now. Right-click it for the options.
+to open the dashboard (Esc closes it). Right-click it for the options, including **Call
+Chaathan now**.
+
+The dashboard keeps your logs in `%AppData%\Chaathan\journal.json`. It needs the Microsoft Edge
+WebView2 Runtime, which Windows 10 and 11 already have.
 
 ## Meetings
 
@@ -97,6 +111,7 @@ schedule rules.
 | Folder | Contents |
 | --- | --- |
 | `src/Chaathan.App` | Tray icon, companion window, animation, sound, characters |
-| `src/Chaathan.Core` | Reminder schedule, settings, sound effects |
+| `src/Chaathan.Core` | Reminder schedule, settings, sound effects, dashboard journal and widgets |
+| `src/Chaathan.Dashboard` | Dashboard window (WebView2) and its page in `web/` |
 | `tests/Chaathan.Tests` | Tests (`dotnet test`) |
 | `scripts` | Installer build |

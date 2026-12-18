@@ -23,12 +23,19 @@ public static class VoiceCommands
     public static readonly string[] JoinPhrases =
         ["join", "join meeting", "join the meeting", "join cheyyam", "join cheyyu"];
 
+    /// <summary>Open the dashboard while a bubble waits.</summary>
+    public static readonly string[] DashboardPhrases = ["dashboard", "open dashboard", "show dashboard"];
+
+    /// <summary>Open the dashboard at any time, when listening for it is turned on. Two words, so
+    /// everyday talk doesn't open it.</summary>
+    public static readonly string[] WakePhrases = ["chaathan dashboard", "open chaathan dashboard"];
+
     /// <summary>
     /// Every phrase that answers this bubble, and what it means. A character's own words count
     /// too (its button labels and its "yesWords" / "skipWords"), but never change a standard one.
     /// </summary>
     public static IReadOnlyDictionary<string, ReminderOutcome> For(bool canSkip, bool canJoin,
-        IEnumerable<string?>? yesWords = null, IEnumerable<string?>? skipWords = null)
+        IEnumerable<string?>? yesWords = null, IEnumerable<string?>? skipWords = null, bool canOpenDashboard = false)
     {
         var phrases = new Dictionary<string, ReminderOutcome>(StringComparer.OrdinalIgnoreCase);
         Add(YesPhrases, ReminderOutcome.Done);
@@ -36,6 +43,7 @@ public static class VoiceCommands
         if (canJoin) Add(JoinPhrases, ReminderOutcome.Join);
         Add(yesWords ?? [], ReminderOutcome.Done);
         if (canSkip) Add(skipWords ?? [], ReminderOutcome.NextTime);
+        if (canOpenDashboard) Add(DashboardPhrases, ReminderOutcome.Dashboard);
         return phrases;
 
         void Add(IEnumerable<string?> words, ReminderOutcome outcome)

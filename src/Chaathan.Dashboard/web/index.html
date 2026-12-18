@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Only this app's own files; no network, no inline scripts. Inline styles carry positions and colours. -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Chaathan dashboard</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-theme="glass">
+<div class="wall" aria-hidden="true"></div>
+<div class="app">
+  <header class="top" id="top"></header>
+  <main class="grid" id="grid" aria-live="polite"></main>
+</div>
+<div class="loading" id="loading">Opening your planner…</div>
+<script src="app.js"></script>
+</body>
+</html>

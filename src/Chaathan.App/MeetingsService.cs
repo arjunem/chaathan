@@ -176,6 +176,23 @@ internal sealed class MeetingsService
         }
     }
 
+    /// <summary>The meetings in a range, for the dashboard's week view, or null when they can't
+    /// be read (signed out, offline). Doesn't change <see cref="Meetings"/> or the status.</summary>
+    public async Task<IReadOnlyList<Meeting>?> FetchRangeAsync(DateTime from, DateTime to)
+    {
+        if (!_source.IsSignedIn || Status == MeetingsStatus.SigningIn) return null;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            return await _source.GetAsync(_settings.CalendarIds, from, to, timeout.Token);
+        }
+        catch (Exception ex)
+        {
+            App.Log("Week meetings read failed: " + ex.Message);
+            return null;
+        }
+    }
+
     private async Task ResumeAsync()
     {
         if (!GoogleCalendarSource.HasClientFile)

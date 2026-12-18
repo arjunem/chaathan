@@ -1,0 +1,30 @@
+using Chaathan.Core;
+
+namespace Chaathan.Dashboard;
+
+/// <summary>What the dashboard window needs from the app. Everything runs on the UI thread.</summary>
+public interface IDashboardHost
+{
+    /// <summary>What the page shows now, with the given week (0 = this week) on the Week tab.</summary>
+    DashboardSnapshot Build(int weekOffset);
+
+    /// <summary>Applies a message from the page (checked by <see cref="DashboardCommands"/>) and saves.</summary>
+    CommandResult Handle(string message);
+
+    /// <summary>Opens a meeting's call; only https links are opened.</summary>
+    void Join(string meetingId);
+
+    /// <summary>Reads that week's meetings (and the week before, for the change in hours).</summary>
+    Task LoadWeekAsync(int weekOffset);
+
+    /// <summary>Something the page shows changed outside it, e.g. a glass counted from Chaathan's bubble.</summary>
+    event Action? Changed;
+
+    /// <summary>Full screen or floating, and the floating bounds, on this PC.</summary>
+    DashboardWindowPlace Place { get; }
+
+    /// <summary>Saves <see cref="Place"/> (it is part of the settings).</summary>
+    void SavePlace();
+
+    void Log(string line);
+}

@@ -89,6 +89,9 @@ public partial class CompanionWindow : Window
 
     public bool IsPresenting { get; private set; }
 
+    /// <summary>"Dashboard" was said while a bubble waited.</summary>
+    public event Action? DashboardRequested;
+
     public bool SoundOn
     {
         get => _sound.Enabled;
@@ -639,12 +642,18 @@ public partial class CompanionWindow : Window
         canJoin &= kind == BubbleKind.Meeting;
         var drink = kind == BubbleKind.Drink;
         // A character's own words belong to the water question; meetings keep the standard ones.
+        var dashboard = DashboardRequested is not null;
         var phrases = drink
             ? VoiceCommands.For(canSkip, canJoin, [_voice.YesButton, .. _voice.YesWords],
-                [_voice.SkipButton, .. _voice.SkipWords])
-            : VoiceCommands.For(canSkip, canJoin);
+                [_voice.SkipButton, .. _voice.SkipWords], dashboard)
+            : VoiceCommands.For(canSkip, canJoin, canOpenDashboard: dashboard);
         var answer = _answer;
-        if (!_voiceAnswers.Start(phrases, outcome => answer?.TrySetResult(outcome))) return;
+        if (!_voiceAnswers.Start(phrases, outcome =>
+            {
+                if (outcome == ReminderOutcome.Dashboard) DashboardRequested?.Invoke(); // the bubble keeps waiting
+                else answer?.TrySetResult(outcome);
+            }))
+            return;
         VoiceHint.Text = "\U0001F3A4 " + VoiceCommands.Hint(canSkip, canJoin);
         VoiceHint.Visibility = Visibility.Visible;
     }

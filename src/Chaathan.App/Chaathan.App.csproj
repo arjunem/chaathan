@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Chaathan.Core\Chaathan.Core.csproj" />
+    <ProjectReference Include="..\Chaathan.Dashboard\Chaathan.Dashboard.csproj" />
   </ItemGroup>
 
   <ItemGroup>

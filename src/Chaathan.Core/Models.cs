@@ -8,7 +8,16 @@ public enum Mood { Happy, Surprised, Smirk, Laugh, Thinking, Sleepy }
 public enum Pose { Walk, Run, Peek, Meditate, Rest }
 
 /// <summary>What the user did with a reminder.</summary>
-public enum ReminderOutcome { Done, NextTime, Missed, Join }
+public enum ReminderOutcome
+{
+    Done,
+    NextTime,
+    Missed,
+    Join,
+    /// <summary>Not an answer: "dashboard" was said while the bubble waited. It opens the
+    /// dashboard and the bubble keeps waiting.</summary>
+    Dashboard,
+}
 
 /// <summary>The screen edge Chaathan comes from.</summary>
 public enum ScreenSide { Left, Right }
@@ -128,7 +137,19 @@ public sealed class AppSettings
     public int BatteryAlertPercent { get; set; }
     /// <summary>Meeting reminders from your calendar.</summary>
     public MeetingSettings Meetings { get; set; } = new();
+    /// <summary>The full-screen dashboard on this PC: layout, look, hotkey, voice.</summary>
+    public DashboardSettings Dashboard { get; set; } = new();
+    /// <summary>Names this PC in the journal, so another device's changes can be told apart one day.</summary>
+    public string DeviceId { get; set; } = "";
     public List<ReminderDefinition> Reminders { get; set; } = [ReminderDefinition.Water()];
+
+    /// <summary>Gives this PC its id the first time; true when it was new and needs saving.</summary>
+    public bool EnsureDeviceId()
+    {
+        if (!string.IsNullOrWhiteSpace(DeviceId)) return false;
+        DeviceId = Guid.NewGuid().ToString("N");
+        return true;
+    }
 
     /// <summary>Makes sure the built-in water reminder exists (old or hand-edited files).</summary>
     public ReminderDefinition EnsureWater()

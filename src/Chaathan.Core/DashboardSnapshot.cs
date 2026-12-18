@@ -1,0 +1,237 @@
+using System.Globalization;
+
+namespace Chaathan.Core;
+
+/// <summary>The calendar connection, as the dashboard shows it.</summary>
+/// <param name="State">setup, signedOut, signingIn, loading, ready or problem.</param>
+public sealed record MeetingsInfo(string State, string? Message, string? Account, DateTime? UpdatedAt);
+
+/// <summary>Everything a snapshot is built from.</summary>
+/// <param name="Upcoming">The meetings the app keeps (today and tomorrow).</param>
+/// <param name="WeekMeetings">The shown week's meetings; null when they couldn't be read.</param>
+/// <param name="LastWeekMeetings">The week before, for the change in meeting hours; may be null.</param>
+public sealed record DashboardInput(
+    Journal Journal,
+    DashboardSettings Settings,
+    DateTime Now,
+    MeetingsInfo Meetings,
+    IReadOnlyList<Meeting> Upcoming,
+    int WeekOffset = 0,
+    IReadOnlyList<Meeting>? WeekMeetings = null,
+    IReadOnlyList<Meeting>? LastWeekMeetings = null);
+
+public sealed record DayValue(string Date, string Day, double Value, bool IsToday);
+public sealed record WaterView(int Today, int Goal, IReadOnlyList<DayValue> Week);
+public sealed record SleepView(string? Bed, string? Wake, double? Hours, double Goal, IReadOnlyList<DayValue> Week);
+public sealed record BookView(string Title, int TotalPages, int CurrentPage, int Percent);
+public sealed record ReadingView(int Minutes, int Pages, int Goal, BookView? Book);
+public sealed record NoteView(string Id, string Text, bool Done);
+public sealed record HabitView(string Id, string Name, bool Done, int Streak, string? At);
+public sealed record MeetingView(string Id, string Subject, string Time, string EndTime, bool AllDay, string? Where,
+    bool CanJoin, bool Past, bool Live);
+public sealed record MeetingsView(string State, string? Message, string? Account, string? Updated,
+    IReadOnlyList<MeetingView> Today, MeetingView? Next);
+public sealed record BlockView(string Title, string Time, double Start, double End, int Column, int Columns,
+    string Kind, string? MeetingId);
+public sealed record WeekDayView(string Date, string Name, int Number, bool IsToday, IReadOnlyList<BlockView> Blocks,
+    IReadOnlyList<string> AllDay);
+public sealed record StatView(string Value, string Unit, string Label, string? Trend, string Tone);
+public sealed record WeekView(int Offset, string Title, bool MeetingsKnown, IReadOnlyList<WeekDayView> Days,
+    IReadOnlyList<StatView> Numbers, double NowHour);
+public sealed record AreaView(string Name, int Score, int Last);
+public sealed record HeatDay(string Date, int Shade);
+public sealed record YearView(int Year, IReadOnlyList<AreaView> Areas, IReadOnlyList<HeatDay> Heat, int AllGoalDays, int BestStreak);
+public sealed record LookView(string Theme, int Shade, int Hue, IReadOnlyList<string> Themes);
+public sealed record WidgetView(string Id, string Tab, string Label, string Size, IReadOnlyList<string> Sizes, bool Visible, int Order);
+
+/// <summary>What the dashboard page shows, built in one place so the page holds no data of its own.</summary>
+public sealed record DashboardSnapshot(
+    string Today,
+    string Clock,
+    string Greeting,
+    string LongDate,
+    string MonthDay,
+    int DayPercent,
+    WaterView Water,
+    SleepView Sleep,
+    ReadingView Reading,
+    IReadOnlyList<NoteView> Notes,
+    IReadOnlyList<HabitView> Habits,
+    MeetingsView Meetings,
+    WeekView Week,
+    YearView Year,
+    LookView Look,
+    IReadOnlyList<WidgetView> Widgets,
+    string Hotkey)
+{
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+    public static DashboardSnapshot Build(DashboardInput input)
+    {
+        var j = input.Journal;
+        var now = input.Now;
+        var today = DateOnly.FromDateTime(now);
+        var goals = j.Goals;
+
+        var week = Enumerable.Range(0, 7).Select(i => today.AddDays(i - 6)).ToList();
+        var night = j.SleepOn(today);
+        var book = j.Book is { } b && b.Title.Length > 0
+            ? new BookView(b.Title, b.TotalPages, b.CurrentPage, (int)Math.Round(b.Progress * 100))
+            : null;
+
+        var notes = j.LiveNotes
+            .OrderBy(n => n.Done)
+            .ThenBy(n => n.Done ? DateTime.MaxValue - (n.DoneAt ?? n.Created) : n.Created - DateTime.MinValue)
+            .Select(n => new NoteView(n.Id.ToString(), n.Text, n.Done))
+            .ToList();
+
+        var habits = j.LiveHabits
+            .Select(h => new HabitView(h.Id.ToString(), h.Name, j.IsDone(h, today), j.Streak(h, today), h.At?.ToString("HH:mm", Inv)))
+            .ToList();
+
+        // Waking hours, 06:00 to 23:00, for the ring on the date card.
+        var dayPercent = (int)Math.Clamp(Math.Round((now.TimeOfDay.TotalHours - 6) / 17 * 100), 0, 100);
+
+        return new DashboardSnapshot(
+            Today: today.ToString("yyyy-MM-dd", Inv),
+            Clock: now.ToString("HH:mm", Inv),
+            Greeting: now.Hour switch { < 5 => "Good night.", < 12 => "Good morning.", < 17 => "Good afternoon.", _ => "Good evening." },
+            LongDate: now.ToString("dddd, MMMM d, yyyy", Inv),
+            MonthDay: now.ToString("MMM d", Inv).ToUpperInvariant(),
+            DayPercent: dayPercent,
+            Water: new WaterView(j.Glasses(today), goals.WaterGlasses,
+                [.. week.Select(d => new DayValue(Iso(d), Letter(d), j.Glasses(d), d == today))]),
+            Sleep: new SleepView(night?.Bed?.ToString("HH:mm", Inv), night?.Wake?.ToString("HH:mm", Inv), night?.Hours, goals.SleepHours,
+                [.. week.Select(d => new DayValue(Iso(d), Letter(d), j.SleepOn(d)?.Hours ?? 0, d == today))]),
+            Reading: new ReadingView(j.ReadingMinutes(today), j.ReadingPages(today), goals.ReadingMinutes, book),
+            Notes: notes,
+            Habits: habits,
+            Meetings: BuildMeetings(input, today),
+            Week: BuildWeek(input, today),
+            Year: BuildYear(j, today),
+            Look: new LookView(input.Settings.Theme, input.Settings.Shade, input.Settings.Hue, WidgetCatalog.Themes),
+            Widgets: [.. WidgetLayout.Normalize(input.Settings.Widgets).Select(p =>
+            {
+                var kind = WidgetCatalog.Find(p.Id)!;
+                return new WidgetView(p.Id, kind.Tab, kind.Label, p.Size, kind.Sizes, p.Visible, p.Order);
+            })],
+            Hotkey: input.Settings.Hotkey);
+    }
+
+    private static MeetingsView BuildMeetings(DashboardInput input, DateOnly today)
+    {
+        var now = input.Now;
+        var todays = input.Upcoming
+            .Where(m => !m.IsCancelled && !m.Declined && DateOnly.FromDateTime(m.Start) <= today && DateOnly.FromDateTime(m.End.AddTicks(-1)) >= today)
+            .OrderBy(m => !m.IsAllDay).ThenBy(m => m.Start)
+            .Select(m => View(m, now))
+            .ToList();
+        var next = input.Upcoming.Where(m => m.NeedsReminder && m.End > now).OrderBy(m => m.Start).FirstOrDefault();
+        var info = input.Meetings;
+        return new MeetingsView(info.State, info.Message, info.Account, info.UpdatedAt?.ToString("HH:mm", Inv),
+            todays, next is null ? null : View(next, now));
+    }
+
+    private static MeetingView View(Meeting m, DateTime now)
+    {
+        var where = m.Platform ?? m.Location;
+        if (where is { Length: > 40 }) where = where[..39] + "…";
+        return new MeetingView(m.Id, m.Subject,
+            m.IsAllDay ? "All day" : m.Start.Date == now.Date ? m.Start.ToString("HH:mm", Inv) : m.Start.ToString("ddd HH:mm", Inv),
+            m.End.ToString("HH:mm", Inv), m.IsAllDay, where, MeetingLinks.IsSafe(m.JoinUrl),
+            Past: m.End <= now, Live: m.Start <= now && m.End > now);
+    }
+
+    private static WeekView BuildWeek(DashboardInput input, DateOnly today)
+    {
+        var j = input.Journal;
+        var monday = Journal.WeekStart(today).AddDays(7 * input.WeekOffset);
+        var meetings = input.WeekMeetings ?? [];
+        var days = new List<WeekDayView>();
+        for (var i = 0; i < 7; i++)
+        {
+            var date = monday.AddDays(i);
+            var from = date.ToDateTime(TimeOnly.MinValue);
+            var to = from.AddDays(1);
+            var blocks = new List<(string Title, DateTime Start, DateTime End, string Kind, string? Id)>();
+            foreach (var m in meetings.Where(m => !m.IsAllDay && !m.IsCancelled && !m.Declined && m.Start < to && m.End > from))
+                blocks.Add((m.Subject, m.Start < from ? from : m.Start, m.End > to ? to : m.End, "meeting", m.Id));
+            foreach (var h in j.LiveHabits.Where(h => h.At is not null && h.Days.Contains(date.DayOfWeek)))
+            {
+                var start = from + h.At!.Value.ToTimeSpan();
+                blocks.Add((h.Name, start, start.AddMinutes(Math.Clamp(h.Minutes, 10, 240)), "habit", null));
+            }
+            var placed = WeekLayout.Arrange(blocks, b => b.Start, b => b.End)
+                .Select(p => new BlockView(p.Item.Title,
+                    p.Item.Start.ToString("HH:mm", Inv) + " – " + p.Item.End.ToString("HH:mm", Inv),
+                    (p.Item.Start - from).TotalHours, (p.Item.End - from).TotalHours,
+                    p.Column, p.Columns, p.Item.Kind, p.Item.Id))
+                .ToList();
+            var allDay = meetings.Where(m => m.IsAllDay && !m.IsCancelled && m.Start < to && m.End > from).Select(m => m.Subject).ToList();
+            days.Add(new WeekDayView(Iso(date), date.ToString("ddd", Inv).ToUpperInvariant(), date.Day, date == today, placed, allDay));
+        }
+
+        var sunday = monday.AddDays(6);
+        var title = monday.Month == sunday.Month
+            ? $"{monday.ToString("MMMM d", Inv)} – {sunday.Day}"
+            : $"{monday.ToString("MMM d", Inv)} – {sunday.ToString("MMM d", Inv)}";
+
+        var thisWeek = WeekStats.For(j, monday, today, input.WeekMeetings);
+        var lastWeek = WeekStats.For(j, monday.AddDays(-7), monday.AddDays(-1), input.LastWeekMeetings);
+        var numbers = new List<StatView>
+        {
+            Stat(thisWeek.WaterPerDay, lastWeek.WaterPerDay, "glasses", "Water a day", "0.#", higherIsBetter: true),
+            Stat(thisWeek.SleepPerNight, lastWeek.SleepPerNight, "h", "Sleep a night", "0.#", higherIsBetter: true),
+            Stat(thisWeek.ReadingMinutes, lastWeek.ReadingMinutes, "min", $"Reading · {thisWeek.ReadingPages} pages", "0", higherIsBetter: true),
+            Stat(thisWeek.HabitsPercent, lastWeek.HabitsPercent, "%", "Habits done", "0", higherIsBetter: true),
+            Stat(thisWeek.MeetingHours, lastWeek.MeetingHours, "h", "In meetings", "0.#", higherIsBetter: null),
+            Stat(thisWeek.NotesDone, lastWeek.NotesDone, "notes", "Ticked off", "0", higherIsBetter: true),
+        };
+        return new WeekView(input.WeekOffset, title, input.WeekMeetings is not null, days, numbers,
+            input.WeekOffset == 0 ? Math.Round(input.Now.TimeOfDay.TotalHours, 2) : -1);
+    }
+
+    private static StatView Stat(double? now, double? before, string unit, string label, string format, bool? higherIsBetter)
+    {
+        if (now is null) return new StatView("–", unit, label, null, "flat");
+        var value = now.Value.ToString(format, Inv);
+        if (before is null) return new StatView(value, unit, label, null, "flat");
+        var change = Math.Round(now.Value - before.Value, 1);
+        if (change == 0) return new StatView(value, unit, label, "same as last week", "flat");
+        var tone = higherIsBetter is null ? "flat" : (change > 0) == higherIsBetter ? "good" : "bad";
+        return new StatView(value, unit, label, $"{(change > 0 ? "▲" : "▼")} {Math.Abs(change).ToString(format, Inv)} vs last week", tone);
+    }
+
+    private static YearView BuildYear(Journal j, DateOnly today)
+    {
+        var lastWeek = today.AddDays(-7);
+        var names = j.LifeAreas.Names;
+        var scores = j.AreaScoresFor(today);
+        var before = j.AreaScoresFor(lastWeek);
+        var areas = names.Select((n, i) => new AreaView(n, scores[i], before[i])).ToList();
+
+        var heat = new List<HeatDay>();
+        int allGoals = 0, run = 0, best = 0;
+        for (var d = new DateOnly(today.Year, 1, 1); d.Year == today.Year; d = d.AddDays(1))
+        {
+            if (d > today)
+            {
+                heat.Add(new HeatDay(Iso(d), -1));
+                continue;
+            }
+            var score = j.DayScore(d);
+            heat.Add(new HeatDay(Iso(d), Journal.Shade(score)));
+            if (score >= 0.999)
+            {
+                allGoals++;
+                best = Math.Max(best, ++run);
+            }
+            else run = 0;
+        }
+        return new YearView(today.Year, areas, heat, allGoals, best);
+    }
+
+    private static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd", Inv);
+
+    private static string Letter(DateOnly d) => d.ToString("ddd", Inv)[..1];
+}

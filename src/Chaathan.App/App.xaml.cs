@@ -41,6 +41,11 @@ public partial class App : Application
     private MeetingsService _meetings = null!;
     private readonly MeetingAlerts _meetingAlerts = new();
     private MeetingsWindow? _meetingsWindow;
+    private DashboardHost _dashboardHost = null!;
+    private Dashboard.DashboardWindow? _dashboard;
+    private GlobalHotkey? _hotkey;
+    private string? _hotkeyProblem;
+    private DashboardListener? _wakeListener;
 
     // Menu items whose text or ticks change.
     private MenuItem _nextItem = null!;
@@ -63,6 +68,8 @@ public partial class App : Application
     private MenuItem _meetingToastItem = null!;
     private MenuItem _meetingAgendaItem = null!;
     private MenuItem _meetingAccountItem = null!;
+    private MenuItem _dashboardItem = null!;
+    private MenuItem _wakeItem = null!;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -92,8 +99,13 @@ public partial class App : Application
             Save();
         }
 
+        if (_settings.EnsureDeviceId()) Save();
+
         _companion = new CompanionWindow { SoundOn = _settings.Sound, VoiceOn = _settings.VoiceAnswers };
+        _companion.DashboardRequested += ShowDashboard;
         _meetings = new MeetingsService(_settings.Meetings, Save);
+        _dashboardHost = new DashboardHost(_settings, Save, _journalStore = new JournalStore(SettingsStore.DefaultFolder),
+            LoadJournal(), _meetings, JoinMeeting);
         LoadCharacter(_settings.Character);
 
         _tray = new TaskbarIcon
@@ -102,7 +114,7 @@ public partial class App : Application
             IconSource = new BitmapImage(new Uri("pack://application:,,,/Assets/chaathan.ico")),
             ContextMenu = BuildMenu(),
         };
-        _tray.TrayMouseDoubleClick += (_, _) => ShowWaterPreview();
+        _tray.TrayMouseDoubleClick += (_, _) => ShowDashboard();
         _tray.ForceCreate(false); // efficiency mode would make the walk stutter
 
         _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
@@ -124,6 +136,10 @@ public partial class App : Application
 
         if (_settings.ShowVitals) ShowVitals(true);
 
+        _hotkey = GlobalHotkey.TryRegister(_settings.Dashboard.Hotkey, ShowDashboard, out _hotkeyProblem);
+        if (_hotkeyProblem is not null) Log("Dashboard hotkey: " + _hotkeyProblem);
+        if (_settings.Dashboard.ListenForVoice) SetWakeListening(true);
+
         if (!_settings.HasGreeted)
         {
             _settings.HasGreeted = true;
@@ -141,6 +157,9 @@ public partial class App : Application
         _tick?.Stop();
         _batteryTick?.Stop();
         _meetings?.Stop();
+        _dashboard?.Close();
+        _hotkey?.Dispose();
+        _wakeListener?.Dispose();
         _companion?.Close(); // lets go of the microphone
         _tray?.Dispose();
         _singleInstance?.Dispose();
@@ -190,7 +209,13 @@ public partial class App : Application
                     _settings.ComeFrom, _settings.StopPercent, _settings.Size);
                 // Either answer leaves the schedule alone: he is next due one interval on.
                 if (a.Reminder is { } r)
+                {
                     Log($"{r.Title}: {outcome}");
+                    // A yes to the water question is a glass on the dashboard. A preview from the
+                    // tray isn't tied to the reminder, so it doesn't count.
+                    if (r.Id == ReminderDefinition.WaterId && outcome == ReminderOutcome.Done)
+                        _dashboardHost.CountGlass();
+                }
                 if (a.Meeting is { } m)
                     OnMeetingAnswered(m, outcome);
             }
@@ -419,6 +444,56 @@ public partial class App : Application
         static string Shorten(string text) => text.Length <= 30 ? text : text[..29] + "…";
     }
 
+    // ---- dashboard -----------------------------------------------------------------------
+
+    private JournalStore _journalStore = null!;
+
+    private Journal LoadJournal()
+    {
+        try
+        {
+            var journal = _journalStore.Load();
+            journal.Prune(DateOnly.FromDateTime(DateTime.Now));
+            return journal;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log("Could not read the journal: " + ex.Message);
+            return new Journal();
+        }
+    }
+
+    /// <summary>Opens the full-screen dashboard, or brings it to the front.</summary>
+    private void ShowDashboard()
+    {
+        if (_dashboard is null)
+        {
+            var web = Path.Combine(AppContext.BaseDirectory, "Dashboard");
+            var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Chaathan", "WebView2");
+            _dashboard = new Dashboard.DashboardWindow(_dashboardHost, web, data);
+            _dashboard.Closed += (_, _) => _dashboard = null;
+            _dashboard.Show();
+        }
+        if (_dashboard.WindowState == WindowState.Minimized) _dashboard.WindowState = WindowState.Normal;
+        _dashboard.Activate();
+    }
+
+    private void SetWakeListening(bool on)
+    {
+        if (on)
+        {
+            _wakeListener ??= new DashboardListener(Dispatcher, ShowDashboard);
+            if (!_wakeListener.Start())
+                _tray?.ShowNotification("Chaathan: dashboard",
+                    "Can't listen for \"Chaathan dashboard\": no microphone or speech recognizer was found.");
+        }
+        else
+        {
+            _wakeListener?.Dispose();
+            _wakeListener = null;
+        }
+    }
+
     // ---- theme -------------------------------------------------------------------------
 
     /// <summary>Recolours the speech bubbles, including any already showing.</summary>
@@ -525,7 +600,19 @@ public partial class App : Application
         menu.Items.Add(_nextMeetingItem);
         menu.Items.Add(new Separator());
 
+        _dashboardItem = Item("Dashboard...", ShowDashboard);
+        _dashboardItem.FontWeight = FontWeights.SemiBold;
+        menu.Items.Add(_dashboardItem);
         menu.Items.Add(Item("Call Chaathan now", ShowWaterPreview));
+
+        _wakeItem = new MenuItem { Header = "Listen for \"Chaathan dashboard\"", IsCheckable = true,
+            ToolTip = "Keeps the microphone open (offline) for these two words. Off unless you turn it on." };
+        _wakeItem.Click += (_, _) =>
+        {
+            _settings.Dashboard.ListenForVoice = _wakeItem.IsChecked;
+            SetWakeListening(_wakeItem.IsChecked);
+            Save();
+        };
 
         _vitalsItem = new MenuItem { Header = "Vitals widget", IsCheckable = true };
         _vitalsItem.Click += (_, _) =>
@@ -666,6 +753,7 @@ public partial class App : Application
             Save();
         };
         menu.Items.Add(_voiceItem);
+        menu.Items.Add(_wakeItem);
 
         _startupItem = new MenuItem { Header = "Start with Windows", IsCheckable = true };
         _startupItem.Click += (_, _) =>
@@ -708,6 +796,9 @@ public partial class App : Application
         RefreshMeetingsMenu();
         _soundItem.IsChecked = _settings.Sound;
         _voiceItem.IsChecked = _settings.VoiceAnswers;
+        _wakeItem.IsChecked = _wakeListener?.IsListening == true;
+        _dashboardItem.InputGestureText = _hotkey is null ? "" : Hotkey.Parse(_settings.Dashboard.Hotkey)?.ToString() ?? "";
+        _dashboardItem.ToolTip = _hotkeyProblem is null ? null : $"Hotkey not set: {_hotkeyProblem}. Change \"Dashboard\" > \"Hotkey\" in settings.json.";
         _vitalsItem.IsChecked = _settings.ShowVitals;
         foreach (MenuItem choice in _batteryItem.Items)
             choice.IsChecked = (int)choice.Tag == _settings.BatteryAlertPercent;

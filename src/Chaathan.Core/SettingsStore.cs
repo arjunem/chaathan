@@ -31,6 +31,12 @@ public sealed class SettingsStore(string folder)
                            ?? new AppSettings();
             settings.EnsureWater();
             settings.Meetings ??= new MeetingSettings(); // "Meetings": null in a hand-edited file
+            settings.Dashboard ??= new DashboardSettings();
+            settings.Dashboard.Widgets = WidgetLayout.Normalize(settings.Dashboard.Widgets);
+            settings.Dashboard.Hotkey ??= DashboardSettings.DefaultHotkey;
+            settings.Dashboard.Theme ??= "glass";
+            settings.Dashboard.Window ??= new DashboardWindowPlace();
+            settings.DeviceId ??= "";
             return settings;
         }
         catch (JsonException)

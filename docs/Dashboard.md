@@ -1,0 +1,141 @@
+# Dashboard
+
+A full-screen planner that Chaathan opens on demand. It has three tabs (Today, Week and Year)
+made of widgets you can show, hide, resize and rearrange. The look is a choice of themes, with
+Glass (frosted cards, with Shade and Colour sliders) as the default.
+
+Design mockup: the "Chaathan dashboard design" canvas (Claude artifact). It shows Today, Week,
+Year, six other themes and the widget edit mode.
+
+## Opening it
+
+- The tray menu: **Dashboard...**
+- Double-clicking the tray icon. ("Call Chaathan now" stays in the tray menu.)
+- A global hotkey, **Ctrl+Alt+D** by default. It is `Dashboard.Hotkey` in `settings.json`.
+- Your voice:
+  - Say "dashboard" while one of Chaathan's bubbles is waiting for an answer.
+  - Say "Chaathan dashboard" at any other time. This is off by default: turn on
+    **Listen for "Chaathan dashboard"** in the tray menu. Only while it is on, the microphone
+    stays open, listening offline for those two words.
+- **Esc** or **×** closes it.
+
+### Full screen or floating
+
+- It opens full screen on the monitor under the pointer, or floating where it last floated.
+- The float button, or a double-click on an empty part of the top bar, switches between the two.
+- Dragging the top bar moves a floating window to any monitor, with Windows' own snapping.
+  Dragging the bar of the full-screen dashboard pulls it out into a floating window.
+  Snapping a floating window to a screen's top edge (or Win+Up) fills that screen.
+- A floating window resizes from its edges. When the window is short, the page scrolls.
+- **Next screen** (shown with two or more monitors) moves it to the next monitor, left to right.
+  **Minimise** is there too.
+- Whether it floats, and the floating bounds, are saved per PC in `settings.json`
+  (`Dashboard.Window`). If that monitor is gone, it floats on the current one instead.
+
+## Widgets
+
+| Tab | Widget | Sizes (columns × rows) |
+| --- | --- | --- |
+| Today | Today (date, greeting, day ring, next meeting) | 2×1, 2×2 |
+| | Calendar (month) | 1×1, 2×1, 1×2, 2×2 |
+| | Meetings (today, with Join) | 1×1, 2×1, 1×2, 2×2 |
+| | Notes (checklist) | 1×2, 2×1, 2×2 |
+| | Water (glasses vs goal, −/+) | 1×1, 2×1, 2×2 |
+| | Sleep (bed and wake time, week bars) | 1×1, 2×1, 2×2 |
+| | Reading (book, pages, minutes) | 2×1, 2×2 |
+| | Habits (ticks and streaks) | 1×2, 2×1, 2×2 |
+| Week | Week calendar (Google meetings and habits that have a time) | 4×2, 3×2 |
+| | The week in numbers | 4×1, 2×2 |
+| Year | Life areas (0–10 a week) | 2×2, 4×2 |
+| | Balance (radar) | 2×2, 1×2 |
+| | Year heatmap (goals met per day) | 4×1 |
+
+The grid is 4 columns wide and scrolls when the widgets need more rows. **Edit widgets**
+turns on edit mode: widgets jiggle, **−** hides one, **+ name** in the top bar brings it back,
+the size button cycles through the sizes and dragging (or **‹ ›**) moves it. Every widget
+stays on its own tab.
+
+Water counts itself: each **yes** to Chaathan's water reminder adds a glass, and the widget
+has −/+ too. Sleep, reading, notes, habits and life areas are entered on the dashboard. Google
+Calendar stays read-only: meetings are shown and can be joined, never moved or created.
+
+## Architecture
+
+```
+src/Chaathan.Core/        Journal (the data), JournalStore, DashboardSnapshot (what a page
+                          shows), DashboardCommands (what a page can change), WidgetLayout,
+                          WeekStats, Hotkey parsing: no WPF, unit tested
+src/Chaathan.Dashboard/   new WPF library: DashboardWindow hosting WebView2, the bridge
+  web/                    index.html, app.css and app.js: the page itself, with no build step
+src/Chaathan.App/         opens the window (tray, hotkey, voice), passes in meetings, counts water
+```
+
+- **WebView2** shows the page. It uses the Edge engine that ships with Windows 11 (on
+  Windows 10 it comes with Edge), so the installer grows by about 2 MB.
+- **On demand:** the WebView2 is created when the dashboard opens and destroyed when it
+  closes. It costs about 100–200 MB of memory while open and nothing after it closes. It takes
+  up to a second to open.
+- **Locked down:**
+  - The page is served from the app folder under the private host `https://chaathan.dashboard/`.
+  - Any other navigation and new windows are blocked.
+  - Messages are accepted only from that origin.
+  - Dev tools and the browser's own menus are off.
+  - Meeting links are opened by C#, only when they are https.
+- **One source of truth:**
+  - C# sends the page a JSON snapshot. The page sends back commands such as
+    `{"type":"water.add","delta":1}`.
+  - C# applies each command to the journal, saves it and sends a fresh snapshot.
+  - The page holds no data of its own.
+
+### Bridge messages
+
+The page sends these to C#:
+
+- `ready` and `close`.
+- **Water, sleep and reading:** `water.add {delta}`, `sleep.set {bed, wake}`,
+  `reading.add {minutes, pages}` and `book.set {title, totalPages, currentPage}`.
+- **Notes:** `note.add {text}`, `note.toggle {id}` and `note.delete {id}`.
+- **Habits:** `habit.add {name}`, `habit.toggle {id}`, `habit.rename {id, name}` and `habit.delete {id}`.
+- **Life areas:** `area.set {index, score}` and `area.rename {index, name}`.
+- **Meetings and week:** `meeting.join {id}` and `week.show {offset}`, which reads that week's meetings.
+- **Layout and look:** `layout.set {widgets}` and `look.set {theme, shade, hue}`.
+
+C# sends the page one message, `snapshot` with the whole state. It sends it again after every
+change and once a minute for the clock.
+
+## Data, ready for sync between devices
+
+The dashboard's data is in `%AppData%\Chaathan\journal.json`, separate from `settings.json`.
+It is built so that two PCs can be merged later:
+
+- Every item has a fixed id, `UpdatedAt` (UTC) and the `DeviceId` that changed it last.
+- **Water and reading** are stored as one entry per change (`+1` glass, `+10` minutes), not as
+  totals. A day's total is the sum, so entries from two PCs simply add up.
+- **Sleep, habit ticks, life-area scores, goals and the book** keep one value per item. The
+  newest `UpdatedAt` wins.
+- **Notes and habits** are never removed: deleting sets `Deleted` and keeps the item, so a
+  merge can't bring it back.
+- `Journal.Merge(other)` follows those rules and is unit tested. Nothing calls it yet: the
+  transport (a OneDrive folder, Google Drive's hidden app folder or a backend) is a later choice.
+- Everything goes through `IJournalStore` (`JournalStore` saves the JSON file), so the storage
+  can change without touching the page.
+
+These settings stay on each PC, in `settings.json` under `Dashboard`:
+
+- the widget layout, the theme, Shade and Colour
+- the hotkey and the voice switch
+- `DeviceId`
+
+## Files
+
+| Where | What |
+| --- | --- |
+| `%AppData%\Chaathan\journal.json` | Water, sleep, reading, notes, habits, life areas, goals |
+| `%AppData%\Chaathan\settings.json` | `Dashboard` (layout, look, hotkey, voice) and `DeviceId` |
+| `%LocalAppData%\Chaathan\WebView2\` | The WebView2 cache: safe to delete |
+
+## Not in this version
+
+- Syncing between devices: the data is ready for it, the transport isn't built.
+- Moving or creating Google Calendar events: the app has read-only access.
+- The reference's "brain dump" box and AI sorting.
