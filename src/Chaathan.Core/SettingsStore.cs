@@ -32,6 +32,7 @@ public sealed class SettingsStore(string folder)
             settings.EnsureWater();
             settings.Meetings ??= new MeetingSettings(); // "Meetings": null in a hand-edited file
             settings.Dashboard ??= new DashboardSettings();
+            settings.Notion ??= new NotionSettings();
             settings.Dashboard.Widgets = WidgetLayout.Normalize(settings.Dashboard.Widgets);
             settings.Dashboard.Hotkey ??= DashboardSettings.DefaultHotkey;
             settings.Dashboard.Theme ??= "glass";

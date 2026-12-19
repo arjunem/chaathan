@@ -102,10 +102,30 @@ internal sealed class DashboardHost : IDashboardHost
 
     public void Log(string line) => App.Log(line);
 
+    /// <summary>Raised after the journal was saved, so the Notion sync can follow.</summary>
+    public event Action? Saved;
+
+    /// <summary>Tells an open dashboard to redraw, after the journal changed behind its back.</summary>
+    public void Refresh() => Changed?.Invoke();
+
     public void SaveJournal()
     {
-        try { _store.Save(Journal); }
-        catch (Exception ex) { App.Log("Could not save the journal: " + ex.Message); }
+        if (SaveJournalQuietly()) Saved?.Invoke();
+    }
+
+    /// <summary>Saves without telling the sync, for changes that came from the sync.</summary>
+    public bool SaveJournalQuietly()
+    {
+        try
+        {
+            _store.Save(Journal);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            App.Log("Could not save the journal: " + ex.Message);
+            return false;
+        }
     }
 
     /// <summary>A week's meetings once read; null until then (the page says it is reading them).</summary>

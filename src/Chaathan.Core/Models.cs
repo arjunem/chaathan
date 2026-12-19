@@ -139,6 +139,8 @@ public sealed class AppSettings
     public MeetingSettings Meetings { get; set; } = new();
     /// <summary>The full-screen dashboard on this PC: layout, look, hotkey, voice.</summary>
     public DashboardSettings Dashboard { get; set; } = new();
+    /// <summary>Syncing notes, books and the daily log with the Chaathan page in Notion.</summary>
+    public NotionSettings Notion { get; set; } = new();
     /// <summary>Names this PC in the journal, so another device's changes can be told apart one day.</summary>
     public string DeviceId { get; set; } = "";
     public List<ReminderDefinition> Reminders { get; set; } = [ReminderDefinition.Water()];

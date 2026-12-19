@@ -46,6 +46,9 @@ public partial class App : Application
     private GlobalHotkey? _hotkey;
     private string? _hotkeyProblem;
     private DashboardListener? _wakeListener;
+    private NotionService _notion = null!;
+    private MenuItem _notionStatusItem = null!;
+    private MenuItem _notionAutoItem = null!;
 
     // Menu items whose text or ticks change.
     private MenuItem _nextItem = null!;
@@ -106,6 +109,8 @@ public partial class App : Application
         _meetings = new MeetingsService(_settings.Meetings, Save);
         _dashboardHost = new DashboardHost(_settings, Save, _journalStore = new JournalStore(SettingsStore.DefaultFolder),
             LoadJournal(), _meetings, JoinMeeting);
+        _notion = new NotionService(SettingsStore.DefaultFolder, _settings.Notion, Save, _settings.DeviceId,
+            _dashboardHost, Dispatcher, (title, text) => _tray?.ShowNotification(title, text));
         LoadCharacter(_settings.Character);
 
         _tray = new TaskbarIcon
@@ -133,6 +138,7 @@ public partial class App : Application
                 "Your Google sign-in has expired. Sign in again from Meetings in the tray menu.");
         };
         _ = _meetings.StartAsync();
+        _notion.Start();
 
         if (_settings.ShowVitals) ShowVitals(true);
 
@@ -157,6 +163,7 @@ public partial class App : Application
         _tick?.Stop();
         _batteryTick?.Stop();
         _meetings?.Stop();
+        _notion?.Dispose();
         _dashboard?.Close();
         _hotkey?.Dispose();
         _wakeListener?.Dispose();
@@ -444,6 +451,23 @@ public partial class App : Application
         static string Shorten(string text) => text.Length <= 30 ? text : text[..29] + "…";
     }
 
+    // ---- notion --------------------------------------------------------------------------
+
+    private MenuItem BuildNotionMenu()
+    {
+        var notion = new MenuItem { Header = "Notion sync" };
+        _notionStatusItem = new MenuItem { IsEnabled = false };
+        notion.Items.Add(_notionStatusItem);
+        notion.Items.Add(new Separator());
+        notion.Items.Add(Item("Sync now", () => _ = _notion.SyncAsync()));
+        _notionAutoItem = new MenuItem { Header = "Sync automatically", IsCheckable = true };
+        _notionAutoItem.Click += (_, _) => _notion.SetEnabled(_notionAutoItem.IsChecked);
+        notion.Items.Add(_notionAutoItem);
+        notion.Items.Add(Item("Use token from clipboard", () => _ = _notion.UseClipboardTokenAsync()));
+        notion.Items.Add(Item("Forget token", _notion.Forget));
+        return notion;
+    }
+
     // ---- dashboard -----------------------------------------------------------------------
 
     private JournalStore _journalStore = null!;
@@ -624,6 +648,7 @@ public partial class App : Application
         menu.Items.Add(_vitalsItem);
 
         menu.Items.Add(BuildMeetingsMenu());
+        menu.Items.Add(BuildNotionMenu());
 
         menu.Items.Add(Item("Bluetooth devices...", ShowBluetooth));
 
@@ -794,6 +819,8 @@ public partial class App : Application
         _pauseItem.Header = _engine.IsPaused ? "Resume reminders" : "Pause for 1 hour";
         _startupItem.IsChecked = StartupRegistration.IsEnabled();
         RefreshMeetingsMenu();
+        _notionStatusItem.Header = _notion.Status;
+        _notionAutoItem.IsChecked = _notion.Enabled;
         _soundItem.IsChecked = _settings.Sound;
         _voiceItem.IsChecked = _settings.VoiceAnswers;
         _wakeItem.IsChecked = _wakeListener?.IsListening == true;
