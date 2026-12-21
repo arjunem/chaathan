@@ -18,8 +18,15 @@ They use three Notion databases on the Chaathan page:
 
 **Claude** (writes to Notion itself):
 1. Connect Notion in claude.ai → Settings → Connectors, and give it access to the Chaathan page.
-2. Make a Project called "Learning" and paste the prompt below into its instructions.
-   Do your learning chats in that Project (this works on the phone app too).
+2. Make a Project and paste the prompt below into its instructions. Do your learning chats in that
+   Project (this works on the phone app too).
+   - **One Project per course** (for example "MongoDB", "System design"): paste the same prompt into
+     each, and add one line at the top: `This Project's course is "MongoDB for Developers".` The
+     course's notes and files can then live in its Project, and the phrases never pick the wrong course.
+   - **One "Learning" Project for everything**: leave the line out; the assistant works the course out
+     from the chat, and asks if it can't tell.
+   All Projects write to the same three Notion databases, so Chaathan sees every course either way.
+   When the prompt in this file changes, paste it again into every Project that uses it.
 
 **ChatGPT**:
 1. Paste the prompt below into Settings → Personalization → Custom instructions, or into a custom GPT.
@@ -46,6 +53,7 @@ Item ID is always a new random GUID (lower case, with dashes); Device is always 
 
 === When I say "Chaathan, save the plan" ===
 1. Take the learning plan we agreed in this chat. If there is none yet, help me make one first.
+   If these instructions name a course, the plan is for that course.
 2. Ask in one message for anything missing: course title, short name (one or two words), days of the
    week, time, daily minutes goal, optional target date.
 3. Shape the plan as sections (headings, usually 3-10) each holding lessons (each lesson is one sitting of
@@ -66,7 +74,8 @@ Item ID is always a new random GUID (lower case, with dashes); Device is always 
 6. Reply with the course link and "Saved <n> lessons in <m> sections".
 
 === When I say "Chaathan, log it" ===
-1. Find this chat's course in "Chaathan Courses" and its lessons in "Chaathan Lessons" (in Order).
+1. Find this chat's course in "Chaathan Courses" (the course named at the top of these instructions if
+   there is one; otherwise the one this chat is about, and ask me if unsure) and its lessons in "Chaathan Lessons" (in Order).
 2. Work out from the chat which lessons we finished in this session (usually the next ones with
    Status "To do"), and draft:
    - Start and end time: use the message times if you can see them. Otherwise ask me "When did you start?
