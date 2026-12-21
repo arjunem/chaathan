@@ -29,6 +29,9 @@ public partial class App : Application
     private SettingsStore _store = null!;
     private AppSettings _settings = null!;
     private ReminderEngine _engine = null!;
+    /// <summary>Course sessions are checked from here on; set at start, so old ones don't all fire.</summary>
+    private DateTime _sessionsCheckedTo = DateTime.Now;
+    private readonly List<(ReminderDefinition Reminder, string Message, DateTime At)> _sessionSnoozes = [];
     private CompanionWindow _companion = null!;
     private TaskbarIcon? _tray;
     private VitalsWindow? _vitals;
@@ -179,7 +182,25 @@ public partial class App : Application
     {
         foreach (var r in _engine.CollectDue())
             Enqueue(new Appearance(r.PickMessage(_random), r.Mood, r.Pose, BubbleKind.Drink, r));
+        CheckSessions();
         CheckMeetings();
+    }
+
+    /// <summary>Walks in 10 minutes before each course session, and peeks in 15 minutes after it started.</summary>
+    private void CheckSessions()
+    {
+        var now = DateTime.Now;
+        var since = _sessionsCheckedTo;
+        _sessionsCheckedTo = now;
+        if (_engine.IsPaused) return;
+        foreach (var s in SessionReminders.Due(_dashboardHost.Journal, since, now))
+            Enqueue(new Appearance(s.Message, Mood.Happy, s.Late ? Pose.Peek : Pose.Walk, BubbleKind.Drink,
+                new ReminderDefinition { Id = s.Id, Title = s.Course.ShortName, SnoozeMinutes = 10 }));
+        foreach (var snooze in _sessionSnoozes.Where(x => x.At <= now).ToList())
+        {
+            _sessionSnoozes.Remove(snooze);
+            Enqueue(new Appearance(snooze.Message, Mood.Happy, Pose.Peek, BubbleKind.Drink, snooze.Reminder));
+        }
     }
 
     private void ShowWaterPreview()
@@ -222,6 +243,13 @@ public partial class App : Application
                     // tray isn't tied to the reminder, so it doesn't count.
                     if (r.Id == ReminderDefinition.WaterId && outcome == ReminderOutcome.Done)
                         _dashboardHost.CountGlass();
+                    // A course session: yes ticks it off on the dashboard; "next time" comes back in 10 minutes.
+                    if (r.Id.StartsWith("course:", StringComparison.Ordinal) && Guid.TryParse(r.Id["course:".Length..], out var courseId))
+                    {
+                        if (outcome == ReminderOutcome.Done) _dashboardHost.MarkSessionDone(courseId);
+                        else if (outcome == ReminderOutcome.NextTime)
+                            _sessionSnoozes.Add((r, a.Message, DateTime.Now.AddMinutes(r.SnoozeMinutes)));
+                    }
                 }
                 if (a.Meeting is { } m)
                     OnMeetingAnswered(m, outcome);

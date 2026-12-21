@@ -21,6 +21,8 @@ public enum CommandEffect
     ShowWeek,
     /// <summary>Show one day's details, or close them: see <see cref="CommandResult.Day"/>.</summary>
     ShowDay,
+    /// <summary>Open a Notion page in the browser: see <see cref="CommandResult.Link"/>.</summary>
+    OpenLink,
     /// <summary>Move, float, fill, minimise or change screen: see <see cref="CommandResult.Window"/>.</summary>
     Window,
     Close,
@@ -40,7 +42,7 @@ public enum WindowAction
 
 /// <param name="Day">For <see cref="CommandEffect.ShowDay"/>: the day to show, or null to close it.</param>
 public sealed record CommandResult(CommandEffect Effect, string? MeetingId = null, int WeekOffset = 0, WindowAction Window = WindowAction.Drag,
-    DateOnly? Day = null)
+    DateOnly? Day = null, string? Link = null)
 {
     /// <summary>How far from today a day can be opened: the journal keeps a year.</summary>
     public const int DayRange = 366;
@@ -90,6 +92,29 @@ public static class DashboardCommands
                 "habit.delete" => Changed(Id(m) is { } id && journal.DeleteHabit(c, id)),
                 "habit.time" => Changed(HabitTime(m, journal, c)),
 
+                "course.add" => Changed(journal.AddCourse(c, Str(m, "title") ?? "") is not null),
+                "course.save" => Changed(CourseSave(m, journal, c)),
+                "course.schedule" => Changed(CourseSchedule(m, journal, c)),
+                "course.delete" => Changed(Id(m) is { } id && journal.DeleteCourse(c, id)),
+                "course.lessons" => Changed(Id(m) is { } id && Int(m, "delta", -50, 50) is { } d and not 0 && journal.StepLessons(c, id, d)),
+                "course.minutes" => Changed(Id(m) is { } id && Int(m, "delta", -120, 120) is { } d and not 0
+                    && Before(journal.StudyMinutes(c.Today, id), () => journal.AddStudy(c, id, d))),
+                "lesson.state" => Changed(Id(m) is { } id && Str(m, "state") switch
+                {
+                    "todo" => LessonState.Todo, "done" => LessonState.Done, "skipped" => LessonState.Skipped, _ => (LessonState?)null,
+                } is { } state && journal.SetLessonState(c, id, state)),
+                "lesson.add" => Changed(Guid.TryParse(Str(m, "courseId"), out var course)
+                    && journal.AddLesson(c, course, Str(m, "section") ?? "", Str(m, "title") ?? "") is not null),
+                "lesson.rename" => Changed(Id(m) is { } id && journal.RenameLesson(c, id, Str(m, "title") ?? "")),
+                "lesson.delete" => Changed(Id(m) is { } id && journal.DeleteLesson(c, id)),
+                "syllabus.import" => Changed(Guid.TryParse(Str(m, "courseId"), out var course2)
+                    && journal.ImportSyllabus(c, course2, Str(m, "text") ?? "") > 0),
+                "session.toggle" => Changed(Id(m) is { } id && journal.ToggleSession(c, id, c.Today)),
+                "learning.calendar" => m.TryGetProperty("on", out var on) && on.ValueKind is JsonValueKind.True or JsonValueKind.False
+                    ? Set(() => settings.LearningInCalendar = on.GetBoolean())
+                    : CommandResult.Nothing,
+                "notion.open" => NotionLink(Str(m, "id")) is { } link ? new CommandResult(CommandEffect.OpenLink, Link: link) : CommandResult.Nothing,
+
                 "area.set" => Changed(Int(m, "index", 0, 50) is { } i && Int(m, "score", 0, 10) is { } s && journal.SetAreaScore(c, i, s)),
                 "area.rename" => Changed(Int(m, "index", 0, 50) is { } i && journal.RenameArea(c, i, Str(m, "name") ?? "")),
 
@@ -113,6 +138,68 @@ public static class DashboardCommands
         {
             return CommandResult.Nothing;
         }
+    }
+
+    private static CommandResult Set(Action change)
+    {
+        change();
+        return new CommandResult(CommandEffect.Layout); // a setting: saved like the layout
+    }
+
+    /// <summary>The page's link, from a Notion page id only (32 hex digits, dashes allowed).</summary>
+    public static string? NotionLink(string? pageId)
+    {
+        var hex = (pageId ?? "").Replace("-", "", StringComparison.Ordinal);
+        return hex.Length == 32 && hex.All(char.IsAsciiHexDigit) ? "https://www.notion.so/" + hex.ToLowerInvariant() : null;
+    }
+
+    private static List<DayOfWeek>? Days(JsonElement m)
+    {
+        if (!m.TryGetProperty("days", out var list) || list.ValueKind != JsonValueKind.Array) return null;
+        var days = new List<DayOfWeek>();
+        foreach (var d in list.EnumerateArray().Take(7))
+            if (d.ValueKind == JsonValueKind.Number && d.TryGetInt32(out var n) && n is >= 0 and <= 6 && !days.Contains((DayOfWeek)n))
+                days.Add((DayOfWeek)n);
+        return days;
+    }
+
+    private static bool? Bool(JsonElement m, string name) =>
+        m.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : null;
+
+    private static bool CourseSave(JsonElement m, Journal j, Change c)
+    {
+        var title = Str(m, "title");
+        if (string.IsNullOrWhiteSpace(title)) return false;
+        if (!TryTime(Str(m, "time"), out var time)) return false;
+        DateOnly? target = null;
+        if (Str(m, "targetDate") is { Length: > 0 } text)
+        {
+            if (!DateOnly.TryParseExact(text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) return false;
+            target = date;
+        }
+        var existing = Id(m) is { } id ? j.LiveCourse(id) : null;
+        if (Id(m) is not null && existing is null) return false;
+        var details = new CourseDetails(title, Str(m, "shortName") ?? "", Str(m, "monogram") ?? "", Str(m, "color") ?? "",
+            Int(m, "lessonsDone", 0, Journal.MaxLessons) ?? existing?.LessonsDone ?? 0,
+            Int(m, "lessonsTotal", 0, Journal.MaxLessons) ?? existing?.LessonsTotal ?? 0,
+            Str(m, "nextLesson") ?? existing?.NextLesson ?? "",
+            Days(m) ?? existing?.Days ?? [.. Journal.Weekdays],
+            time ?? existing?.Time ?? new TimeOnly(7, 0),
+            Int(m, "minutes", 5, 600) ?? existing?.Minutes ?? 30,
+            Bool(m, "showInCalendar") ?? existing?.ShowInCalendar ?? true,
+            Bool(m, "remindBefore") ?? existing?.RemindBefore ?? true,
+            target,
+            Str(m, "modules") is { } modules ? CourseModule.Parse(modules) : existing?.Modules,
+            Str(m, "status") ?? existing?.Status ?? "Active");
+        return existing is null ? j.AddCourse(c, details) is not null : j.EditCourse(c, existing.Id, details);
+    }
+
+    private static bool CourseSchedule(JsonElement m, Journal j, Change c)
+    {
+        if (Id(m) is not { } id) return false;
+        TimeOnly? time = null;
+        if (Str(m, "time") is { Length: > 0 } text && (!TryTime(text, out time) || time is null)) return false;
+        return j.ScheduleCourse(c, id, Days(m), time, Int(m, "minutes", 5, 600), Bool(m, "showInCalendar"), Bool(m, "remindBefore"));
     }
 
     private static CommandResult Changed(bool changed) => changed ? new CommandResult(CommandEffect.Journal) : CommandResult.Nothing;

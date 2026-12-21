@@ -52,6 +52,16 @@ internal sealed class DashboardHost : IDashboardHost
         Changed?.Invoke();
     }
 
+    /// <summary>"Yes" to a course session from Chaathan's bubble: today's session is done.</summary>
+    public void MarkSessionDone(Guid courseId)
+    {
+        var now = Now();
+        if (Journal.LiveCourse(courseId) is not { } course || Journal.SessionDone(course, now.Today)) return;
+        Journal.ToggleSession(now, courseId, now.Today);
+        SaveJournal();
+        Changed?.Invoke();
+    }
+
     public DashboardSnapshot Build(int weekOffset, DateOnly? day = null) =>
         DashboardSnapshot.Build(new DashboardInput(
             Journal, _settings.Dashboard, DateTime.Now, Info(), _meetings.Meetings,
@@ -78,6 +88,19 @@ internal sealed class DashboardHost : IDashboardHost
     {
         var meeting = _meetings.Meetings.Concat(_weeks.Values.SelectMany(w => w.Meetings)).FirstOrDefault(m => m.Id == meetingId);
         if (meeting is not null) _join(meeting);
+    }
+
+    public void OpenLink(string url)
+    {
+        if (!url.StartsWith("https://www.notion.so/", StringComparison.Ordinal)) return;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            App.Log("Could not open " + url + ": " + ex.Message);
+        }
     }
 
     public async Task LoadWeekAsync(int weekOffset)

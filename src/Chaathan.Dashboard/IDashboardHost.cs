@@ -15,6 +15,9 @@ public interface IDashboardHost
     /// <summary>Opens a meeting's call; only https links are opened.</summary>
     void Join(string meetingId);
 
+    /// <summary>Opens a Notion page in the browser (the link is checked by <see cref="DashboardCommands"/>).</summary>
+    void OpenLink(string url);
+
     /// <summary>Reads that week's meetings (and the week before, for the change in hours).</summary>
     Task LoadWeekAsync(int weekOffset);
 

@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Learning course widgets</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#110b08}
+a{color:#ff9a5c}a:hover{color:#ffb98a}
+button{font-family:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #ff7a2f;outline-offset:2px}
+.hov:hover{background:#261b16 !important}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #110b08; color: #f4ebe4; font-family: Inter, system-ui, sans-serif; font-size: 14px; position: relative">
+<div style="max-width: 1440px; margin: 0 auto; padding: 28px 32px 64px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 600; letter-spacing: 0.14em; color: #c9b8ad"><span style="width: 8px; height: 8px; border-radius: 50%; background: #ff7a2f"></span>CHAATHAN'S PLANNER · LEARNING</div>
+<h1 style="margin: 0; font-family: Outfit, sans-serif; font-size: 44px; font-weight: 700; line-height: 1.05; color: #ff8a3d">Learning course widgets</h1>
+<p style="margin: 0; max-width: 720px; color: #b3a196; line-height: 1.5">Six ways to show your courses on the dashboard. Click any course to open its progress, charts and daily schedule. Schedule changes show up in the calendar widget (06). Sample data, Monday Dec 21, 14:39.</p>
+</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<sc-for list="{{legend}}" as="l" hint-placeholder-count="5">
+<span style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: #1c1411; border: 1px solid #2f231d; font-size: 12px; color: #d9c9be"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{l.color}}"></span>{{l.short}}</span>
+</sc-for>
+</div>
+</header>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 24px; align-items: stretch">
+
+<!-- 01 Course list -->
+<section style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: Outfit, sans-serif; font-weight: 700; color: #ff8a3d">01</span><span style="font-weight: 600">Course list</span><span style="color: #9d8a7f; font-size: 12px">Compact, sits like Habits</span></div>
+<div style="flex: 1; background: #1c1411; border: 1px solid #2f231d; border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<div style="display: flex; align-items: center; gap: 10px"><span style="width: 26px; height: 26px; border-radius: 8px; background: #2e1d14; display: grid; place-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ff8a3d" stroke-width="2" aria-hidden="true"><path d="M2 7l10-4 10 4-10 4z"></path><path d="M6 9v5c0 2 3 3 6 3s6-1 6-3V9"></path></svg></span><span style="font-size: 12px; font-weight: 600; letter-spacing: 0.12em; color: #c9b8ad">LEARNING</span></div>
+<span style="font-size: 12px; color: #9d8a7f">{{doneToday}} of {{countToday}} today</span>
+</div>
+<sc-for list="{{courses}}" as="c" hint-placeholder-count="5">
+<button class="hov" onClick="{{c.open}}" style="text-align: left; background: #221813; border: 0; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+<span style="display: flex; align-items: center; gap: 10px; width: 100%">
+<span style="width: 10px; height: 10px; border-radius: 50%; background: {{c.color}}; flex: none"></span>
+<span style="flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.title}}</span>
+<span style="font-family: Outfit, sans-serif; font-weight: 600; color: {{c.color}}">{{c.pct}}%</span>
+</span>
+<span style="height: 5px; border-radius: 3px; background: #33261f; width: 100%; display: block"><span style="display: block; height: 5px; border-radius: 3px; width: {{c.pct}}%; background: {{c.color}}"></span></span>
+<span style="display: flex; justify-content: space-between; width: 100%; font-size: 12px; color: #9d8a7f"><span>{{c.done}}/{{c.total}} lessons</span><span>{{c.schedule}} · {{c.time}}</span></span>
+</button>
+</sc-for>
+<label style="display: block"><span style="position: absolute; left: -9999px">Add a course</span><input placeholder="Add a course, press Enter" style="width: 100%; box-sizing: border-box; background: #160f0c; border: 1px solid #2f231d; border-radius: 10px; padding: 11px 14px; color: #f4ebe4; font: inherit"></label>
+</div>
+</section>
+
+<!-- 02 Focus card -->
+<section style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: Outfit, sans-serif; font-weight: 700; color: #ff8a3d">02</span><span style="font-weight: 600">Focus card</span><span style="color: #9d8a7f; font-size: 12px">One course at a time, like the book widget</span></div>
+<div style="flex: 1; background: #1c1411; border: 1px solid #2f231d; border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<button onClick="{{focus.open}}" class="hov" style="text-align: left; border: 0; border-radius: 14px; background: #221813; padding: 16px; display: flex; gap: 16px; align-items: center">
+<span style="width: 92px; height: 120px; flex: none; border-radius: 10px; background: {{focus.tint}}; border: 1px solid {{focus.color}}; display: flex; flex-direction: column; justify-content: space-between; padding: 10px; box-sizing: border-box">
+<span style="font-family: Outfit, sans-serif; font-size: 28px; font-weight: 800; color: {{focus.color}}">{{focus.mono}}</span>
+<span style="font-size: 10px; letter-spacing: 0.1em; color: #e8dad0">{{focus.lessonsLeft}} LEFT</span>
+</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+<span style="font-family: Outfit, sans-serif; font-size: 22px; font-weight: 700; line-height: 1.15">{{focus.title}}</span>
+<span style="font-size: 12px; color: #b3a196">Next: {{focus.next}}</span>
+<span style="font-size: 12px; color: #9d8a7f">{{focus.schedule}} at {{focus.time}}</span>
+</span>
+<span style="position: relative; width: 84px; height: 84px; flex: none">
+<svg width="84" height="84" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="34" fill="none" stroke="#33261f" stroke-width="8"></circle><circle cx="42" cy="42" r="34" fill="none" stroke="{{focus.color}}" stroke-width="8" stroke-linecap="round" stroke-dasharray="{{focus.dash}}" transform="rotate(-90 42 42)"></circle></svg>
+<span style="position: absolute; inset: 0; display: grid; place-items: center; font-family: Outfit, sans-serif; font-weight: 700; font-size: 20px"><span>{{focus.pct}}%</span></span>
+</span>
+</button>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 11px; letter-spacing: 0.12em; color: #9d8a7f">TODAY</span>
+<span style="font-family: Outfit, sans-serif; font-size: 32px; font-weight: 700">{{focus.today}}<span style="font-size: 18px; color: #b3a196"> / {{focus.goal}} min</span></span>
+</div>
+<div style="display: flex; align-items: center; gap: 8px">
+<button aria-label="Remove 10 minutes" onClick="{{focus.minus}}" style="width: 44px; height: 44px; border-radius: 50%; border: 1px solid #3a2b23; background: #221813; font-size: 20px">–</button>
+<span style="font-size: 12px; color: #b3a196">10 min</span>
+<button aria-label="Add 10 minutes" onClick="{{focus.plus}}" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: #ff7a2f; color: #1a0f0a; font-size: 20px; font-weight: 700">+</button>
+</div>
+</div>
+<span style="height: 6px; border-radius: 3px; background: #33261f; display: block"><span style="display: block; height: 6px; border-radius: 3px; width: {{focus.todayPct}}%; background: {{focus.color}}"></span></span>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 11px; letter-spacing: 0.12em; color: #9d8a7f">LAST 7 DAYS · {{focus.week}} MIN</span>
+<div style="display: flex; align-items: flex-end; gap: 8px; height: 90px">
+<sc-for list="{{focus.bars}}" as="b" hint-placeholder-count="7">
+<div style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end"><span style="width: 100%; max-width: 34px; height: {{b.h}}%; min-height: 3px; border-radius: 6px; background: {{b.bg}}; display: block"></span><span style="font-size: 11px; color: #9d8a7f">{{b.d}}</span></div>
+</sc-for>
+</div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; margin-top: auto">
+<div style="display: flex; align-items: center; gap: 10px">
+<button aria-label="Previous course" onClick="{{prevFocus}}" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: #ff7a2f; color: #1a0f0a; font-weight: 700">‹</button>
+<span style="font-size: 13px"><b>{{focusNum}}</b> <span style="color: #9d8a7f">of {{courseCount}}</span></span>
+<button aria-label="Next course" onClick="{{nextFocus}}" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: #ff7a2f; color: #1a0f0a; font-weight: 700">›</button>
+</div>
+<span style="font-size: 12px; color: #b3a196">{{focus.streak}} day streak</span>
+</div>
+</div>
+</section>
+
+<!-- 03 Today timeline -->
+<section style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: Outfit, sans-serif; font-weight: 700; color: #ff8a3d">03</span><span style="font-weight: 600">Today's sessions</span><span style="color: #9d8a7f; font-size: 12px">Timeline of what's scheduled today</span></div>
+<div style="flex: 1; background: #1c1411; border: 1px solid #2f231d; border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.12em; color: #c9b8ad">TODAY · MON 21</span>
+<span style="font-size: 12px; color: #9d8a7f">{{todayMinDone}} of {{todayMinGoal}} min</span>
+</div>
+<span style="height: 6px; border-radius: 3px; background: #33261f; display: block"><span style="display: block; height: 6px; border-radius: 3px; width: {{todayPct}}%; background: #ff7a2f"></span></span>
+<div style="display: flex; flex-direction: column">
+<sc-for list="{{timeline}}" as="t" hint-placeholder-count="4">
+<div style="display: flex; gap: 12px; align-items: stretch">
+<span style="width: 44px; flex: none; padding-top: 14px; font-family: Outfit, sans-serif; font-weight: 600; color: {{t.timeColor}}">{{t.time}}</span>
+<span style="width: 16px; flex: none; display: flex; flex-direction: column; align-items: center"><span style="width: 2px; height: 16px; background: {{t.lineTop}}"></span><span style="width: 12px; height: 12px; border-radius: 50%; border: 2px solid {{t.color}}; background: {{t.dotFill}}; box-sizing: border-box"></span><span style="width: 2px; flex: 1; background: {{t.lineBottom}}"></span></span>
+<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 0">
+<button class="hov" onClick="{{t.open}}" style="flex: 1; min-width: 0; text-align: left; border: 0; border-radius: 10px; background: #221813; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px">
+<span style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.short}}</span><span style="font-size: 10px; font-weight: 600; letter-spacing: 0.08em; padding: 2px 6px; border-radius: 6px; background: {{t.badgeBg}}; color: {{t.badgeFg}}">{{t.status}}</span></span>
+<span style="font-size: 12px; color: #9d8a7f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.goal}} min · {{t.next}}</span>
+</button>
+<button aria-label="{{t.checkLabel}}" aria-pressed="{{t.isDone}}" onClick="{{t.toggle}}" style="width: 44px; height: 44px; flex: none; border-radius: 50%; border: 2px solid {{t.color}}; background: {{t.checkBg}}; display: grid; place-items: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{t.checkFg}}" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5L19 7"></path></svg></button>
+</div>
+</div>
+</sc-for>
+</div>
+<p style="margin: 0; margin-top: auto; font-size: 12px; color: #9d8a7f; line-height: 1.5">Chaathan walks in 10 min before each session. WPF is on weekends only, so it is not listed today.</p>
+</div>
+</section>
+
+<!-- 04 Ring tiles -->
+<section style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: Outfit, sans-serif; font-weight: 700; color: #ff8a3d">04</span><span style="font-weight: 600">Progress tiles</span><span style="color: #9d8a7f; font-size: 12px">Every course at a glance with a 7-day trend</span></div>
+<div style="flex: 1; background: #1c1411; border: 1px solid #2f231d; border-radius: 18px; padding: 20px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-content: start">
+<sc-for list="{{courses}}" as="c" hint-placeholder-count="5">
+<button class="hov" onClick="{{c.open}}" style="border: 0; border-radius: 14px; background: #221813; padding: 14px 10px; display: flex; flex-direction: column; align-items: center; gap: 8px">
+<span style="position: relative; width: 64px; height: 64px"><svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" stroke="#33261f" stroke-width="6"></circle><circle cx="32" cy="32" r="26" fill="none" stroke="{{c.color}}" stroke-width="6" stroke-linecap="round" stroke-dasharray="{{c.dashSm}}" transform="rotate(-90 32 32)"></circle></svg><span style="position: absolute; inset: 0; display: grid; place-items: center; font-family: Outfit, sans-serif; font-weight: 700; font-size: 15px"><span>{{c.pct}}%</span></span></span>
+<span style="font-weight: 500; font-size: 13px; text-align: center">{{c.short}}</span>
+<svg width="100" height="24" viewBox="0 0 100 24" aria-hidden="true"><polyline points="{{c.spark}}" fill="none" stroke="{{c.color}}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></polyline></svg>
+<span style="font-size: 11px; color: #9d8a7f">{{c.week}} min this week</span>
+</button>
+</sc-for>
+<button class="hov" style="border: 1px dashed #4a382e; border-radius: 14px; background: transparent; padding: 14px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #b3a196"><span style="font-size: 26px; line-height: 1">+</span><span style="font-size: 13px">Add course</span></button>
+</div>
+</section>
+
+<!-- 05 Heatmap -->
+<section style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: Outfit, sans-serif; font-weight: 700; color: #ff8a3d">05</span><span style="font-weight: 600">Study streak</span><span style="color: #9d8a7f; font-size: 12px">Minutes per day, last 5 weeks</span></div>
+<div style="flex: 1; background: #1c1411; border: 1px solid #2f231d; border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; gap: 24px; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: Outfit, sans-serif; font-size: 40px; font-weight: 700; color: #ff8a3d; line-height: 1">{{streakDays}}</span><span style="font-size: 12px; color: #9d8a7f">day streak</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: Outfit, sans-serif; font-size: 40px; font-weight: 700; line-height: 1">{{weekHours}}<span style="font-size: 18px; color: #b3a196">h</span></span><span style="font-size: 12px; color: #9d8a7f">last 7 days</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: Outfit, sans-serif; font-size: 40px; font-weight: 700; line-height: 1">{{totalHours}}<span style="font-size: 18px; color: #b3a196">h</span></span><span style="font-size: 12px; color: #9d8a7f">all courses</span></div>
+</div>
+<div style="display: grid; grid-template-columns: 48px repeat(7, minmax(0, 1fr)); gap: 6px; align-items: center">
+<span></span>
+<sc-for list="{{dow}}" as="d" hint-placeholder-count="7"><span style="text-align: center; font-size: 11px; color: #9d8a7f">{{d}}</span></sc-for>
+<sc-for list="{{heat}}" as="h" hint-placeholder-count="40">
+<sc-if value="{{h.isLabel}}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; color: #9d8a7f; white-space: nowrap">{{h.label}}</span></sc-if>
+<sc-if value="{{h.isCell}}" hint-placeholder-val="{{ true }}"><span title="{{h.tip}}" style="height: 28px; border-radius: 6px; background: {{h.bg}}; border: 1px solid {{h.border}}; display: block"></span></sc-if>
+</sc-for>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #9d8a7f; margin-top: auto">
+<span>Mon 21 is today</span>
+<span style="display: flex; align-items: center; gap: 4px">Less <span style="width: 12px; height: 12px; border-radius: 3px; background: #2a1f1a"></span><span style="width: 12px; height: 12px; border-radius: 3px; background: rgba(255,122,47,0.3)"></span><span style="width: 12px; height: 12px; border-radius: 3px; background: rgba(255,122,47,0.55)"></span><span style="width: 12px; height: 12px; border-radius: 3px; background: rgba(255,122,47,0.8)"></span><span style="width: 12px; height: 12px; border-radius: 3px; background: #ff7a2f"></span> More</span>
+</div>
+</div>
+</section>
+
+<!-- 06 Calendar -->
+<section style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: Outfit, sans-serif; font-weight: 700; color: #ff8a3d">06</span><span style="font-weight: 600">Calendar with lessons</span><span style="color: #9d8a7f; font-size: 12px">Dots per scheduled course; pick a day</span></div>
+<div style="flex: 1; background: #1c1411; border: 1px solid #2f231d; border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 10px"><span style="width: 26px; height: 26px; border-radius: 8px; background: #2e1d14; display: grid; place-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ff8a3d" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg></span><span style="font-size: 12px; font-weight: 600; letter-spacing: 0.12em; color: #c9b8ad">DECEMBER 2026</span></div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px">
+<sc-for list="{{dow}}" as="d" hint-placeholder-count="7"><span style="text-align: center; font-size: 11px; color: #9d8a7f; padding-bottom: 4px">{{d}}</span></sc-for>
+<sc-for list="{{cal}}" as="k" hint-placeholder-count="42">
+<button aria-label="{{k.label}}" aria-pressed="{{k.selected}}" onClick="{{k.pick}}" style="height: 44px; border: 1px solid {{k.border}}; border-radius: 10px; background: {{k.bg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0">
+<span style="font-size: 13px; font-weight: 600; color: {{k.fg}}">{{k.n}}</span>
+<span style="display: flex; gap: 2px; height: 5px"><sc-for list="{{k.dots}}" as="dt" hint-placeholder-count="2"><span style="width: 5px; height: 5px; border-radius: 50%; background: {{dt}}"></span></sc-for></span>
+</button>
+</sc-for>
+</div>
+<div style="border-top: 1px solid #2f231d; padding-top: 12px; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 12px; font-weight: 600; color: #c9b8ad">{{calTitle}}</span>
+<sc-for list="{{agenda}}" as="g" hint-placeholder-count="3">
+<button class="hov" onClick="{{g.open}}" style="border: 0; text-align: left; background: #221813; border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; gap: 10px"><span style="width: 4px; height: 22px; border-radius: 2px; background: {{g.color}}"></span><span style="font-family: Outfit, sans-serif; font-weight: 600; width: 44px">{{g.time}}</span><span style="flex: 1">{{g.short}}</span><span style="font-size: 12px; color: #9d8a7f">{{g.goal}} min</span></button>
+</sc-for>
+<sc-if value="{{agendaEmpty}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; color: #9d8a7f">Nothing scheduled.</span></sc-if>
+</div>
+</div>
+</section>
+
+</div>
+</div>
+
+<!-- Detail modal -->
+<sc-if value="{{hasSel}}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 50; background: rgba(8,5,4,0.78); overflow: auto; padding: 40px 16px; box-sizing: border-box">
+<div role="dialog" aria-modal="true" aria-label="{{d.title}}" style="max-width: 1000px; margin: 0 auto; background: #1a120f; border: 1px solid #3a2b23; border-radius: 22px; padding: 28px; display: flex; flex-direction: column; gap: 22px; box-sizing: border-box">
+
+<div style="display: flex; align-items: flex-start; gap: 16px">
+<span style="width: 56px; height: 56px; flex: none; border-radius: 14px; background: {{d.tint}}; border: 1px solid {{d.color}}; display: grid; place-items: center; font-family: Outfit, sans-serif; font-weight: 800; font-size: 20px; color: {{d.color}}">{{d.mono}}</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<h2 style="margin: 0; font-family: Outfit, sans-serif; font-size: 28px; font-weight: 700">{{d.title}}</h2>
+<span style="color: #b3a196">{{d.done}} of {{d.total}} lessons · {{d.pct}}% · Next: {{d.next}}</span>
+</div>
+<button aria-label="Close" onClick="{{close}}" style="width: 44px; height: 44px; flex: none; border-radius: 50%; border: 1px solid #3a2b23; background: #221813; display: grid; place-items: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f4ebe4" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px">
+<div style="background: #221813; border-radius: 14px; padding: 14px 16px"><div style="font-size: 11px; letter-spacing: 0.12em; color: #9d8a7f">TOTAL TIME</div><div style="font-family: Outfit, sans-serif; font-size: 28px; font-weight: 700">{{d.hours}}<span style="font-size: 16px; color: #b3a196"> h</span></div></div>
+<div style="background: #221813; border-radius: 14px; padding: 14px 16px"><div style="font-size: 11px; letter-spacing: 0.12em; color: #9d8a7f">STREAK</div><div style="font-family: Outfit, sans-serif; font-size: 28px; font-weight: 700">{{d.streak}}<span style="font-size: 16px; color: #b3a196"> days</span></div></div>
+<div style="background: #221813; border-radius: 14px; padding: 14px 16px"><div style="font-size: 11px; letter-spacing: 0.12em; color: #9d8a7f">TODAY</div><div style="font-family: Outfit, sans-serif; font-size: 28px; font-weight: 700">{{d.today}}<span style="font-size: 16px; color: #b3a196"> / {{d.goal}} min</span></div></div>
+<div style="background: #221813; border-radius: 14px; padding: 14px 16px"><div style="font-size: 11px; letter-spacing: 0.12em; color: #9d8a7f">FINISH BY</div><div style="font-family: Outfit, sans-serif; font-size: 28px; font-weight: 700">{{d.eta}}</div></div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 16px">
+<div style="flex: 1 1 340px; background: #221813; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.12em; color: #c9b8ad">TIME BY MODULE</span>
+<div style="display: flex; align-items: center; gap: 18px; flex-wrap: wrap">
+<span style="position: relative; width: 160px; height: 160px; flex: none">
+<svg width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="Time by module pie chart"><sc-for list="{{d.pie}}" as="p" hint-placeholder-count="4"><path d="{{p.d}}" fill="{{d.color}}" fill-opacity="{{p.op}}"></path></sc-for></svg>
+<span style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center"><span style="font-family: Outfit, sans-serif; font-size: 24px; font-weight: 700">{{d.hours}}h</span><span style="font-size: 11px; color: #9d8a7f">total</span></span>
+</span>
+<div style="flex: 1; min-width: 140px; display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{d.pie}}" as="p" hint-placeholder-count="4">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 13px"><span style="width: 10px; height: 10px; border-radius: 3px; background: {{d.color}}; opacity: {{p.op}}"></span><span style="flex: 1">{{p.name}}</span><span style="color: #b3a196">{{p.label}}</span></div>
+</sc-for>
+</div>
+</div>
+</div>
+
+<div style="flex: 2 1 420px; background: #221813; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 12px; font-weight: 600; letter-spacing: 0.12em; color: #c9b8ad">MINUTES PER DAY · 14 DAYS</span><span style="font-size: 12px; color: #9d8a7f; display: flex; align-items: center; gap: 6px"><span style="width: 16px; border-top: 2px dashed #9d8a7f"></span>goal {{d.goal}} min</span></div>
+<svg viewBox="0 0 480 170" style="width: 100%; height: auto" role="img" aria-label="Minutes per day line chart">
+<line x1="0" y1="160" x2="480" y2="160" stroke="#3a2b23"></line>
+<line x1="0" y1="{{d.goalY}}" x2="480" y2="{{d.goalY}}" stroke="#9d8a7f" stroke-dasharray="5 5"></line>
+<path d="{{d.area}}" fill="{{d.color}}" fill-opacity="0.14"></path>
+<polyline points="{{d.line}}" fill="none" stroke="{{d.color}}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"></polyline>
+<sc-for list="{{d.pts}}" as="pt" hint-placeholder-count="14"><circle cx="{{pt.x}}" cy="{{pt.y}}" r="3.5" fill="#221813" stroke="{{d.color}}" stroke-width="2"></circle></sc-for>
+</svg>
+<div style="display: flex; justify-content: space-between; font-size: 11px; color: #9d8a7f"><span>Dec 8</span><span>Dec 14</span><span>Today</span></div>
+</div>
+</div>
+
+<div style="background: #221813; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px"><span style="font-size: 12px; font-weight: 600; letter-spacing: 0.12em; color: #c9b8ad">DAILY SCHEDULE</span><span style="font-size: 12px; color: #b3a196">{{d.schedule}} at {{d.time}} · {{d.goal}} min</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<sc-for list="{{d.dayPills}}" as="dp" hint-placeholder-count="7">
+<button aria-label="{{dp.full}}" aria-pressed="{{dp.on}}" onClick="{{dp.toggle}}" style="width: 48px; height: 44px; border-radius: 12px; border: 1px solid {{dp.border}}; background: {{dp.bg}}; color: {{dp.fg}}; font-weight: 600">{{dp.d}}</button>
+</sc-for>
+<span style="width: 1px; height: 28px; background: #3a2b23; margin: 0 6px"></span>
+<label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #b3a196">Time<input type="time" defaultValue="{{d.time}}" style="background: #160f0c; border: 1px solid #3a2b23; border-radius: 10px; padding: 10px; color: #f4ebe4; font: inherit; color-scheme: dark"></label>
+<label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #b3a196">Minutes<input type="number" defaultValue="{{d.goal}}" min="5" step="5" style="width: 72px; background: #160f0c; border: 1px solid #3a2b23; border-radius: 10px; padding: 10px; color: #f4ebe4; font: inherit"></label>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<button aria-pressed="{{d.calOn}}" onClick="{{d.toggleCal}}" style="display: flex; align-items: center; gap: 10px; border: 1px solid #3a2b23; border-radius: 12px; background: #1a120f; padding: 10px 14px; min-height: 44px"><span style="width: 34px; height: 20px; border-radius: 10px; background: {{d.calTrack}}; position: relative; display: block"><span style="position: absolute; top: 2px; left: {{d.calKnob}}px; width: 16px; height: 16px; border-radius: 50%; background: #f4ebe4"></span></span>Show in calendar</button>
+<button aria-pressed="{{d.remOn}}" onClick="{{d.toggleRem}}" style="display: flex; align-items: center; gap: 10px; border: 1px solid #3a2b23; border-radius: 12px; background: #1a120f; padding: 10px 14px; min-height: 44px"><span style="width: 34px; height: 20px; border-radius: 10px; background: {{d.remTrack}}; position: relative; display: block"><span style="position: absolute; top: 2px; left: {{d.remKnob}}px; width: 16px; height: 16px; border-radius: 50%; background: #f4ebe4"></span></span>Chaathan reminds me 10 min before</button>
+</div>
+</div>
+
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1440}}'>
+const DATA = [
+  {id:'mongo', title:'MongoDB for Developers', short:'MongoDB', mono:'Mo', color:'#ff8a3d', done:14, total:22, goal:30, today:20, time:'07:00', days:[1,1,1,1,1,0,0], streak:6, next:'Aggregation pipeline', eta:'Jan 18',
+    modules:[['CRUD basics',190],['Indexes',140],['Aggregation',230],['Schema design',130]], daily:[30,25,0,30,35,30,0,0,30,20,30,30,25,20]},
+  {id:'dotnet', title:'C# and .NET 10 in depth', short:'.NET 10', mono:'C#', color:'#f5c04a', done:9, total:30, goal:45, today:0, time:'21:00', days:[1,0,1,0,1,0,0], streak:3, next:'Async streams', eta:'Mar 2',
+    modules:[['Language basics',220],['LINQ',150],['Async',90],['Generics',30]], daily:[45,0,50,0,40,0,0,45,0,45,0,50,0,0]},
+  {id:'sysd', title:'System design basics', short:'System design', mono:'SD', color:'#4fc3b5', done:18, total:24, goal:20, today:20, time:'13:30', days:[1,1,1,1,1,1,1], streak:12, next:'Caching and CDNs', eta:'Dec 27',
+    modules:[['Scaling',160],['Databases',150],['Queues',120],['Caching',110]], daily:[20,20,25,20,20,15,20,20,20,25,20,20,20,20]},
+  {id:'jp', title:'Japanese for travel', short:'Japanese', mono:'JP', color:'#ff6b9a', done:26, total:40, goal:15, today:0, time:'18:00', days:[1,1,1,1,1,1,1], streak:4, next:'Ordering food', eta:'Jan 4',
+    modules:[['Kana',150],['Greetings',80],['Directions',110],['Food',104]], daily:[15,15,0,0,15,20,15,15,0,15,15,15,15,0]},
+  {id:'wpf', title:'WPF desktop apps', short:'WPF', mono:'WP', color:'#b48cff', done:3, total:16, goal:60, today:0, time:'10:00', days:[0,0,0,0,0,1,1], streak:1, next:'Data binding and MVVM', eta:'Feb 14',
+    modules:[['XAML layout',90],['Controls',60],['Binding',30]], daily:[0,0,0,0,0,60,0,0,0,0,0,0,60,0]}
+];
+const DOW = ['M','T','W','T','F','S','S'];
+const DOWFULL = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const NOW = 14*60+39;
+function mins(t){ const [h,m]=t.split(':').map(Number); return h*60+m; }
+function schedLabel(d){ const n=d.reduce((a,b)=>a+b,0); if(n===7) return 'Every day'; if(n===0) return 'Not scheduled';
+  if(n===5&&d[5]===0&&d[6]===0) return 'Weekdays'; if(n===2&&d[5]&&d[6]) return 'Weekends';
+  return ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].filter((x,i)=>d[i]).join(', '); }
+function arc(cx,cy,R,r,a0,a1){ const p=(a,rad)=>[(cx+rad*Math.sin(a)).toFixed(2),(cy-rad*Math.cos(a)).toFixed(2)];
+  const L=a1-a0>Math.PI?1:0; const A=p(a0,R),B=p(a1,R),C2=p(a1,r),D=p(a0,r);
+  return 'M'+A[0]+' '+A[1]+'A'+R+' '+R+' 0 '+L+' 1 '+B[0]+' '+B[1]+'L'+C2[0]+' '+C2[1]+'A'+r+' '+r+' 0 '+L+' 0 '+D[0]+' '+D[1]+'Z'; }
+function tint(hex){ return hex+'26'; }
+
+class Component extends DCLogic {
+  constructor(p){ super(p);
+    const days={}, today={}, cal={}, rem={};
+    DATA.forEach(c=>{ days[c.id]=c.days.slice(); today[c.id]=c.today; cal[c.id]=true; rem[c.id]=true; });
+    this.state={ sel:null, focusIdx:0, days, today, cal, rem, done:{mongo:true,sysd:true}, calDay:21 };
+  }
+  renderVals(){
+    const s=this.state;
+    const open=id=>()=>this.setState({sel:id});
+    const courses=DATA.map(c=>{
+      const pct=Math.round(c.done/c.total*100); const d=s.days[c.id];
+      const last7=c.daily.slice(7); const mx=Math.max(c.goal,...last7)||1;
+      const spark=last7.map((v,i)=>(4+i*92/6).toFixed(1)+','+(21-v/mx*18).toFixed(1)).join(' ');
+      return {...c, pct, schedule:schedLabel(d), days:d, today:s.today[c.id], open:open(c.id),
+        dashSm:(2*Math.PI*26*pct/100).toFixed(1)+' 999', dash:(2*Math.PI*34*pct/100).toFixed(1)+' 999',
+        spark, week:last7.reduce((a,b)=>a+b,0), hours:(c.modules.reduce((a,m)=>a+m[1],0)/60).toFixed(1)};
+    });
+    const byId={}; courses.forEach(c=>byId[c.id]=c);
+
+    const f=courses[s.focusIdx]; const n=courses.length;
+    const bump=(id,delta)=>()=>{ const t={...this.state.today}; t[id]=Math.max(0,t[id]+delta); this.setState({today:t}); };
+    const fl=f.daily.slice(7), fmx=Math.max(f.goal,...fl)||1, wd=['T','W','T','F','S','S','M'];
+    const focus={...f, bars:fl.map((v,i)=>({h:Math.round(v/fmx*80), d:wd[i], bg:v>=f.goal?f.color:(v>0?tint(f.color).slice(0,7)+'99':'#33261f')})), tint:tint(f.color), lessonsLeft:f.total-f.done, todayPct:Math.min(100,Math.round(f.today/f.goal*100)), minus:bump(f.id,-10), plus:bump(f.id,10)};
+
+    const todayList=courses.filter(c=>c.days[0]).sort((a,b)=>mins(a.time)-mins(b.time));
+    let nextMarked=false;
+    const timeline=todayList.map((c,i)=>{
+      const isDone=!!s.done[c.id]; let status='LATER', bb='#2a1f1a', bf='#b3a196';
+      if(isDone){ status='DONE'; bb='#1f3a2f'; bf='#8fe0c0'; }
+      else if(!nextMarked && mins(c.time)>=NOW-60){ status='UP NEXT'; bb='#ff7a2f'; bf='#1a0f0a'; nextMarked=true; }
+      else if(mins(c.time)<NOW){ status='MISSED'; bb='#3a2420'; bf='#ffb3a0'; }
+      return {...c, isDone, status, badgeBg:bb, badgeFg:bf, timeColor:isDone?'#9d8a7f':'#f4ebe4',
+        dotFill:isDone?c.color:'#1c1411', lineTop:i===0?'transparent':'#33261f', lineBottom:i===todayList.length-1?'transparent':'#33261f',
+        checkBg:isDone?c.color:'transparent', checkFg:isDone?'#1a0f0a':'#8a776c', checkLabel:(isDone?'Mark not done: ':'Mark done: ')+c.short,
+        toggle:()=>{ const dn={...this.state.done}; dn[c.id]=!dn[c.id]; this.setState({done:dn}); } };
+    });
+    const todayMinGoal=todayList.reduce((a,c)=>a+c.goal,0);
+    const todayMinDone=todayList.reduce((a,c)=>a+Math.min(c.goal,s.done[c.id]?Math.max(c.today,c.goal):c.today),0);
+
+    // heatmap: weeks starting Nov 23 .. Dec 21 (Mondays). Day index relative to Dec 21 = 0
+    const heat=[]; const labels=['Nov 23','Nov 30','Dec 7','Dec 14','Dec 21'];
+    let total7=0;
+    for(let w=0;w<5;w++){
+      heat.push({isLabel:true,isCell:false,label:labels[w]});
+      for(let d=0;d<7;d++){
+        const off=(w-4)*7+d; // days from Dec 21
+        if(off>0){ heat.push({isLabel:false,isCell:true,bg:'transparent',border:'#2f231d',tip:'Upcoming'}); continue; }
+        const idx=13+off; let v;
+        if(idx>=0) v=DATA.reduce((a,c)=>a+c.daily[idx],0); else v=((-off*37+11)%7===0)?0:40+((-off*53)%70);
+        if(off>-7) total7+=v;
+        const bg=v===0?'#2a1f1a':v<40?'rgba(255,122,47,0.3)':v<80?'rgba(255,122,47,0.55)':v<120?'rgba(255,122,47,0.8)':'#ff7a2f';
+        heat.push({isLabel:false,isCell:true,bg,border:off===0?'#f4ebe4':'transparent',tip:v+' min'});
+      }
+    }
+
+    // calendar: Nov 30 (Mon) .. Jan 10
+    const cal=[];
+    for(let i=0;i<42;i++){
+      const day=i-0; let num, inMonth=true, key;
+      if(i===0){ num=30; inMonth=false; } else if(i<=31){ num=i; } else { num=i-31; inMonth=false; }
+      key=inMonth?num:null; const dow=i%7;
+      const dots=inMonth?courses.filter(c=>c.days[dow]&&s.cal[c.id]).map(c=>c.color):[];
+      const isToday=inMonth&&num===21, selected=inMonth&&num===s.calDay;
+      cal.push({n:num, dots, selected, label:(inMonth?'December ':'')+num+', '+dots.length+' sessions',
+        bg:isToday?'#ff7a2f':selected?'#2e1d14':'transparent', border:selected&&!isToday?'#ff7a2f':'transparent',
+        fg:isToday?'#1a0f0a':inMonth?'#f4ebe4':'#8a776c', pick:()=>{ if(inMonth) this.setState({calDay:num}); }});
+    }
+    const calDow=(s.calDay)%7; // Dec 1 is Tue -> index 1; i===num so dow=num%7
+    const agenda=courses.filter(c=>c.days[calDow]&&s.cal[c.id]).sort((a,b)=>mins(a.time)-mins(b.time));
+    const calTitle=DOWFULL[calDow]+', December '+s.calDay+(s.calDay===21?' · Today':'');
+
+    let det={};
+    if(s.sel){
+      const c=byId[s.sel]; const tot=c.modules.reduce((a,m)=>a+m[1],0); let a0=0; const ops=[1,0.72,0.5,0.32];
+      const pie=c.modules.map((m,i)=>{ const a1=a0+m[1]/tot*Math.PI*2; const p={name:m[0], label:(m[1]/60).toFixed(1)+' h', op:ops[i], d:arc(80,80,78,52,a0+0.015,a1-0.015)}; a0=a1; return p; });
+      const mx=Math.max(c.goal,...c.daily)*1.2; const W=480,H=160,T=10;
+      const pts=c.daily.map((v,i)=>({x:(8+i*(W-16)/13).toFixed(1), y:(H-(v/mx)*(H-T)).toFixed(1)}));
+      const line=pts.map(p=>p.x+','+p.y).join(' ');
+      const area='M'+pts[0].x+' '+H+' L'+pts.map(p=>p.x+' '+p.y).join(' L')+' L'+pts[pts.length-1].x+' '+H+' Z';
+      const id=c.id;
+      const dayPills=DOW.map((d,i)=>{ const on=!!c.days[i]; return {d, full:DOWFULL[i], on, bg:on?c.color:'#1a120f', fg:on?'#1a0f0a':'#b3a196', border:on?c.color:'#3a2b23',
+        toggle:()=>{ const all={...this.state.days}; const arr=all[id].slice(); arr[i]=arr[i]?0:1; all[id]=arr; this.setState({days:all}); }}; });
+      const calOn=s.cal[id], remOn=s.rem[id];
+      det={...c, tint:tint(c.color), pie, pts, line, area, goalY:(H-(c.goal/mx)*(H-T)).toFixed(1), dayPills,
+        calOn, remOn, calTrack:calOn?'#ff7a2f':'#3a2b23', calKnob:calOn?16:2, remTrack:remOn?'#ff7a2f':'#3a2b23', remKnob:remOn?16:2,
+        toggleCal:()=>{ const x={...this.state.cal}; x[id]=!x[id]; this.setState({cal:x}); },
+        toggleRem:()=>{ const x={...this.state.rem}; x[id]=!x[id]; this.setState({rem:x}); }};
+    }
+
+    return {
+      legend:courses, courses, courseCount:n, focus, focusNum:s.focusIdx+1,
+      prevFocus:()=>this.setState({focusIdx:(this.state.focusIdx+n-1)%n}),
+      nextFocus:()=>this.setState({focusIdx:(this.state.focusIdx+1)%n}),
+      timeline, todayMinGoal, todayMinDone, todayPct:Math.round(todayMinDone/(todayMinGoal||1)*100),
+      doneToday:timeline.filter(t=>t.isDone).length, countToday:timeline.length,
+      dow:DOW, heat, streakDays:12, weekHours:(total7/60).toFixed(1), totalHours:(courses.reduce((a,c)=>a+Number(c.hours),0)).toFixed(1),
+      cal, agenda:agenda.map(c=>({...c})), agendaEmpty:agenda.length===0, calTitle,
+      hasSel:!!s.sel, d:det, close:()=>this.setState({sel:null})
+    };
+  }
+}
+</script>
+</body>
+</html>

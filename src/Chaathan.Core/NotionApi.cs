@@ -260,6 +260,29 @@ public static class NotionProps
 
     public static JsonObject Number(double? value) => new() { ["number"] = value };
 
+    public static JsonObject Select(string? name) => new()
+    {
+        ["select"] = string.IsNullOrEmpty(name) ? null : new JsonObject { ["name"] = name },
+    };
+
+    public static JsonObject MultiSelect(IEnumerable<string> names) => new()
+    {
+        ["multi_select"] = new JsonArray([.. names.Select(n => (JsonNode)new JsonObject { ["name"] = n })]),
+    };
+
+    public static JsonObject Relation(IEnumerable<string> pageIds) => new()
+    {
+        ["relation"] = new JsonArray([.. pageIds.Select(id => (JsonNode)new JsonObject { ["id"] = id })]),
+    };
+
+    public static string GetSelect(JsonObject props, string name) => (string?)props[name]?["select"]?["name"] ?? "";
+
+    public static IReadOnlyList<string> GetMultiSelect(JsonObject props, string name) =>
+        props[name]?["multi_select"] is JsonArray list ? [.. list.Select(o => (string?)o?["name"] ?? "").Where(n => n.Length > 0)] : [];
+
+    public static IReadOnlyList<string> GetRelation(JsonObject props, string name) =>
+        props[name]?["relation"] is JsonArray list ? [.. list.Select(o => (string?)o?["id"] ?? "").Where(n => n.Length > 0)] : [];
+
     public static JsonObject Date(DateOnly? day) => new()
     {
         ["date"] = day is { } d ? new JsonObject { ["start"] = d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) } : null,
@@ -288,6 +311,12 @@ public static class NotionProps
     private static string? Start(JsonObject props, string name) => (string?)props[name]?["date"]?["start"];
 
     public static DateTime? GetDateTime(JsonObject props, string name) => NotionClient.ParseUtc(Start(props, name));
+
+    /// <summary>The end of a date range, when it has one.</summary>
+    public static DateTime? GetDateTimeEnd(JsonObject props, string name) => NotionClient.ParseUtc((string?)props[name]?["date"]?["end"]);
+
+    /// <summary>True when the date carries a time of day, not just a day.</summary>
+    public static bool HasTime(JsonObject props, string name) => Start(props, name) is { Length: > 10 };
 
     public static DateOnly? GetDay(JsonObject props, string name) =>
         Start(props, name) is { Length: >= 10 } s

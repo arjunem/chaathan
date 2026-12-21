@@ -156,7 +156,7 @@ public sealed class Book : Stamped
 /// Everything the dashboard keeps, saved in journal.json apart from the settings. Built to be
 /// merged between devices one day: see <see cref="Merge"/> and docs/Dashboard.md.
 /// </summary>
-public sealed class Journal
+public sealed partial class Journal
 {
     public const int KeepDays = 400; // a year for the heatmap, and some
     public const int MaxText = 500;
@@ -176,6 +176,11 @@ public sealed class Journal
     public List<AreaScore> AreaScores { get; set; } = [];
     public Goals Goals { get; set; } = new() { Id = DefaultGoalsId };
     public List<Book> Books { get; set; } = [];
+    public List<Course> Courses { get; set; } = [];
+    /// <summary>Study time and sessions logged, per course and day (see Journal.Learning.cs).</summary>
+    public List<StudyEntry> Study { get; set; } = [];
+    public List<SessionCheck> Sessions { get; set; } = [];
+    public List<CourseLesson> Lessons { get; set; } = [];
 
     /// <summary>Version 2 kept one book here; <see cref="Repair"/> moves it to <see cref="Books"/>.</summary>
     [JsonPropertyName("Book")]
@@ -550,6 +555,10 @@ public sealed class Journal
         Notes.RemoveAll(n => n.Deleted && n.UpdatedAt < oldestTime);
         Habits.RemoveAll(h => h.Deleted && h.UpdatedAt < oldestTime);
         Books.RemoveAll(b => b.Deleted && b.UpdatedAt < oldestTime);
+        Courses.RemoveAll(x => x.Deleted && x.UpdatedAt < oldestTime);
+        Lessons.RemoveAll(x => x.Deleted && x.UpdatedAt < oldestTime);
+        Study.RemoveAll(x => x.Date < oldest);
+        Sessions.RemoveAll(x => x.Date < oldest);
         var oldestWeek = WeekKey(oldest);
         AreaScores.RemoveAll(s => string.CompareOrdinal(s.Week, oldestWeek) < 0);
     }
@@ -572,6 +581,7 @@ public sealed class Journal
         Books ??= [];
         Books.RemoveAll(b => b is null);
         foreach (var b in Books) (b.Title, b.Author) = (b.Title ?? "", b.Author ?? "");
+        RepairLearning();
 
         // Version 2 had one book, with the author (if any) typed into the title.
         if (OldBook is { } old)
@@ -605,6 +615,10 @@ public sealed class Journal
         Notes = ById(Notes, other.Notes);
         Habits = ById(Habits, other.Habits);
         Books = ById(Books, other.Books);
+        Courses = ById(Courses, other.Courses);
+        Lessons = ById(Lessons, other.Lessons);
+        Study = ById(Study, other.Study);
+        Sessions = ByKey(Sessions, other.Sessions, x => (x.CourseId, x.Date));
         Sleep = ByKey(Sleep, other.Sleep, s => s.Date);
         HabitTicks = ByKey(HabitTicks, other.HabitTicks, t => (t.HabitId, t.Date));
         AreaScores = ByKey(AreaScores, other.AreaScores, s => (s.Week, s.Index));

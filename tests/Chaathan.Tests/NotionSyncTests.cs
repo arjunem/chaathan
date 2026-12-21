@@ -124,6 +124,9 @@ internal sealed class FakeNotion : INotionApi
         row.Edited = Tick();
     }
 
+    /// <summary>Rows deleted in Notion.</summary>
+    public void Remove(string ds, Func<JsonObject, bool> which) => _rows.RemoveAll(r => r.Ds == ds && which(r.Props));
+
     /// <summary>Someone ticking, retyping, adding or removing a to-do on a day page in Notion.</summary>
     public void EditTodo(string text, Action<string, bool> change) => ChangeTodo(text, (b, _) => change(b.Text, b.Done));
 

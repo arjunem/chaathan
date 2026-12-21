@@ -541,3 +541,202 @@ body.editing .slot.over .card { outline: 2px solid var(--accent); }
 .edits button { height: 34px; min-width: 34px; padding: 0 10px; border-radius: 17px; border: 1px solid rgba(255,255,255,.4);
   background: rgba(20,16,40,.7); color: #fff; font: 600 13px var(--font); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
 @media (prefers-reduced-motion: reduce) { body.editing .slot { animation: none; } }
+
+/* ---- knowledge: learning courses ----------------------------------------------------------
+   Each course sets --c (its colour), --ct (the colour at 15%) and --cs (at 60%) on its element. */
+
+.kn-list { display: flex; flex-direction: column; gap: 8px; }
+.kn-row { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; border: none; border-radius: 12px; background: var(--row);
+  color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 44px; }
+.kn-row:hover, .kn-tile:hover, .kn-card:hover, .kn-agenda:hover { filter: brightness(1.15); }
+.kn-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.kn-line b { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kn-line.small { justify-content: space-between; font-size: 12px; color: var(--faint); }
+.kn-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+.kn-pct { font: 700 13px var(--display); color: var(--c); }
+.kn-bar { display: block; height: 5px; border-radius: 3px; background: var(--track); overflow: hidden; flex: none; }
+.kn-bar span { display: block; height: 100%; border-radius: 3px; background: var(--c, var(--accent)); }
+.kn-bar.accent span { background: var(--accent); }
+.kn-empty { display: flex; flex-direction: column; gap: 12px; }
+
+.kn-focus { gap: 10px; }
+.kn-top { display: flex; align-items: center; gap: 14px; cursor: pointer; border-radius: 14px; padding: 4px; margin: -4px; }
+.kn-cover { width: 92px; height: 120px; flex: none; border-radius: 12px; background: var(--ct); border: 1px solid var(--c);
+  display: flex; flex-direction: column; justify-content: space-between; padding: 10px; }
+.kn-cover b { font: 800 30px/1 var(--display); color: var(--c); }
+.kn-cover span { font-size: 10px; font-weight: 700; letter-spacing: .12em; color: var(--faint); }
+.kn-cover.small { width: 56px; height: 56px; align-items: center; justify-content: center; padding: 0; }
+.kn-cover.small b { font-size: 22px; }
+.kn-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.kn-title { font: 700 20px/1.15 var(--display); }
+.cring { position: relative; flex: none; }
+.cring svg { display: block; }
+.cring span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 700 15px var(--display); }
+.kn-today { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.kn-today .big { font-size: 40px; }
+.kn-bars { display: flex; align-items: flex-end; gap: 8px; flex: 1; min-height: 60px; max-height: 160px; }
+.kn-col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.kn-col b { width: 100%; border-radius: 6px; background: var(--track); }
+.kn-col b.part { background: var(--cs); }
+.kn-col b.full { background: var(--c); }
+.kn-col span { font-size: 11px; color: var(--faint2); }
+.kn-col.today span { color: var(--ink); font-weight: 700; }
+.kn-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; font-size: 13px; }
+.kn-foot .rd-switch { margin: 0; padding: 0; }
+
+.kn-timeline { display: flex; flex-direction: column; gap: 10px; position: relative; }
+.kn-sess { display: grid; grid-template-columns: 44px 14px minmax(0, 1fr) 44px; align-items: center; gap: 10px; position: relative; }
+.kn-sess::before { content: ""; position: absolute; left: 60px; top: -10px; bottom: -10px; width: 2px; background: var(--track); }
+.kn-sess:first-child::before { top: 50%; } .kn-sess:last-child::before { bottom: 50%; }
+.kn-sess:only-child::before { display: none; }
+.kn-time { font: 600 13px var(--display); color: var(--faint); font-variant-numeric: tabular-nums; }
+.kn-sess.next .kn-time { color: var(--ink); }
+.kn-node { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--c); background: var(--card-solid, var(--row)); position: relative; z-index: 1; }
+.kn-node.on { background: var(--c); }
+.kn-card { display: flex; flex-direction: column; gap: 3px; padding: 9px 12px; border-radius: 12px; background: var(--row); cursor: pointer; min-width: 0; }
+.kn-card span { display: flex; align-items: center; gap: 8px; }
+.kn-card small { color: var(--faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kn-badge { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; padding: 2px 6px; border-radius: 5px; }
+.kn-badge.done { background: #1F3A2F; color: #8FE0C0; }
+.kn-badge.next { background: var(--accent); color: var(--accent-ink); }
+.kn-badge.later { background: #2A1F1A; color: #B3A196; }
+.kn-badge.missed { background: #3A2420; color: #FFB3A0; }
+.kn-tick { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--c); background: transparent; cursor: pointer; padding: 10px; }
+.kn-tick svg { stroke: var(--faint2); }
+.kn-tick.on { background: var(--c); }
+.kn-tick.on svg { stroke: #1A0F0A; }
+.kn-note { font-size: 12px; margin-top: auto; }
+
+.kn-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; align-content: start; }
+.kn-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 8px; border-radius: 14px; border: none;
+  background: var(--row); color: inherit; font: inherit; cursor: pointer; }
+.kn-tile b { font-weight: 600; font-size: 14px; }
+.kn-tile small { font-size: 11px; color: var(--faint); }
+.kn-tile .cring span { font-size: 13px; }
+.kn-tile.add { border: 1.5px dashed var(--field-border); background: transparent; color: var(--faint); justify-content: center; min-height: 150px; }
+.kn-tile.add span { font-size: 26px; line-height: 1; }
+
+.kn-stats { display: flex; gap: 28px; }
+.kn-stats div { display: flex; flex-direction: column; gap: 2px; }
+.kn-stats b { font: 700 30px/1 var(--display); }
+.kn-stats b.accent { color: var(--accent-text); }
+.kn-stats em { font-style: normal; font-size: 16px; color: var(--faint); margin-left: 2px; }
+.kn-stats small { font-size: 12px; color: var(--faint); }
+.kn-heat { flex: 1; min-height: 0; display: grid; grid-template-columns: 52px repeat(7, minmax(0, 1fr));
+  grid-template-rows: auto repeat(5, minmax(8px, 1fr)); gap: 5px; align-items: center; }
+.kn-heat i { display: block; height: 100%; max-height: 34px; border-radius: 6px; }
+.kn-wd { text-align: center; font-size: 11px; font-weight: 600; color: var(--faint2); }
+.kn-wk { font-size: 11px; color: var(--faint2); }
+.kl0 { background: var(--track); } .kl1 { background: color-mix(in srgb, var(--accent) 30%, var(--track)); }
+.kl2 { background: color-mix(in srgb, var(--accent) 55%, var(--track)); } .kl3 { background: color-mix(in srgb, var(--accent) 80%, var(--track)); }
+.kl4 { background: var(--accent); } .klf { background: transparent; box-shadow: inset 0 0 0 1px var(--track); }
+.kn-heat i.today { outline: 2px solid var(--ink); outline-offset: -2px; }
+.legend i.kl0, .legend i.kl1, .legend i.kl2, .legend i.kl3, .legend i.kl4 { width: 13px; height: 13px; }
+
+.month .d { position: relative; }
+.kn-dots { position: absolute; left: 0; right: 0; bottom: 1px; display: flex; justify-content: center; gap: 2px; pointer-events: none; }
+.kn-dots i { width: 4px; height: 4px; border-radius: 50%; }
+.kn-month .d { height: 34px; line-height: 28px; border-radius: 10px; }
+.kn-day { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }
+.kn-day .scroll { display: flex; flex-direction: column; gap: 6px; }
+.kn-agenda { display: grid; grid-template-columns: 4px 48px 1fr auto; align-items: center; gap: 10px; padding: 8px 10px; border: none;
+  border-radius: 10px; background: var(--row); color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 40px; }
+.kn-agenda i { height: 22px; border-radius: 2px; background: var(--c); }
+.kn-agenda small { color: var(--faint); }
+
+.kn-switch { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 14px 6px 8px; border-radius: 20px;
+  border: 1px solid var(--card-border); background: var(--row); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.kn-switch i { width: 34px; height: 20px; border-radius: 10px; background: var(--track); position: relative; flex: none; transition: background .15s; }
+.kn-switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--faint); transition: transform .15s; }
+.kn-switch.on i { background: var(--c, var(--accent)); }
+.kn-switch.on i::after { transform: translateX(14px); background: #fff; }
+.kn-switch.small { align-self: flex-start; min-height: 34px; font-size: 12px; border: none; background: transparent; padding-left: 0; }
+
+/* the detail panel */
+.kn-panel { width: min(1000px, calc(100vw - 48px)); gap: 16px; }
+.kn-panel .ds-head .kn-cover { flex: none; }
+.kn-stats4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.kn-stat, .kn-chart { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 14px; background: var(--row); min-width: 0; }
+body[data-theme="glass"] .kn-stat, body[data-theme="glass"] .kn-chart { background: rgba(255, 255, 255, .08); }
+.kn-stat b { font: 700 28px/1 var(--display); }
+.kn-stat small { font-size: 14px; color: var(--faint); font-weight: 600; }
+.kn-chart .lbl em { font-style: normal; letter-spacing: 0; text-transform: none; font-weight: 400; margin-left: 8px; color: var(--faint2); }
+.kn-charts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 12px; }
+.kn-donutrow { display: flex; align-items: center; gap: 18px; }
+.kn-donut { position: relative; width: 160px; height: 160px; flex: none; }
+.kn-donut.empty { display: flex; align-items: center; justify-content: center; text-align: center; color: var(--faint); font-size: 13px;
+  border-radius: 50%; box-shadow: inset 0 0 0 26px var(--track); padding: 40px; }
+.kn-donut span { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; color: var(--faint); }
+.kn-donut b { font: 700 22px/1 var(--display); color: var(--ink); }
+.kn-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; font-size: 13px; }
+.kn-legend li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.kn-legend i { width: 10px; height: 10px; border-radius: 3px; }
+.kn-legend em { font-style: normal; color: var(--faint2); font-size: 11px; }
+.kn-legend b { font-weight: 600; color: var(--faint); }
+svg.kn-line { width: 100%; height: 150px; display: block; overflow: visible; }
+.kn-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint2); }
+.kn-sched { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.kn-sched label { display: flex; align-items: center; gap: 8px; margin-left: 8px; font-size: 13px; color: var(--faint); }
+.kn-pill { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--field-border); background: var(--field); color: var(--faint);
+  font: 700 14px var(--font); cursor: pointer; }
+.kn-pill.on { background: var(--c); border-color: var(--c); color: #1A0F0A; }
+.kn-recent { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.kn-recent li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; background: var(--card-solid, rgba(0,0,0,.12)); }
+.kn-recent li div { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; }
+.kn-recent li div span { color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kn-src { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; background: var(--track); }
+.kn-src.claude { background: #3A2618; color: #FFB27A; }
+.kn-src.chatgpt { background: #1B3328; color: #8FE0C0; }
+.kn-form { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 14px; padding: 14px 16px; border-radius: 14px; background: var(--row); }
+.kn-form .f { grid-column: span 2; display: flex; flex-direction: column; gap: 6px; font: 600 12px var(--font); color: var(--faint); }
+.kn-form .f.wide { grid-column: span 3; }
+.kn-form .f em { font-style: normal; font-weight: 400; opacity: .75; }
+.kn-form input, .kn-form select { width: 100%; }
+.kn-form .rd-formbtns { grid-column: 1 / -1; display: flex; gap: 8px; }
+.kn-swatches { display: flex; gap: 8px; }
+.kn-swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+.kn-swatch.on { border-color: var(--ink); }
+.kn-panelfoot { display: flex; justify-content: flex-end; }
+@media (max-width: 860px) {
+  .kn-charts { grid-template-columns: 1fr; }
+  .kn-stats4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* the syllabus in the course panel */
+.kn-lblbtn { margin-left: auto; letter-spacing: 0; text-transform: none; }
+.kn-chart > .lbl { display: flex; align-items: center; gap: 8px; }
+.kn-syllabus { display: flex; flex-direction: column; gap: 6px; }
+.kn-sec { border-radius: 12px; background: var(--card-solid, rgba(0, 0, 0, .14)); }
+.kn-sechead { width: 100%; display: grid; grid-template-columns: 16px minmax(0, auto) minmax(60px, 1fr) auto; align-items: center; gap: 10px;
+  min-height: 44px; padding: 8px 12px; border: none; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; border-radius: 12px; }
+.kn-sechead:hover { background: var(--row); }
+.kn-sechead b { font: 600 14px var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kn-caret { display: inline-block; font-size: 18px; color: var(--faint); transition: transform .15s; }
+.kn-sec.open .kn-caret { transform: rotate(90deg); }
+.kn-secbar { height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.kn-secbar span { display: block; height: 100%; background: var(--c); }
+.kn-seccount { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.kn-lessons { list-style: none; margin: 0; padding: 0 8px 8px 8px; display: flex; flex-direction: column; gap: 2px; }
+.kn-les { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto 28px; align-items: center; gap: 10px; padding: 4px 6px;
+  border-radius: 9px; min-height: 40px; }
+.kn-les:hover { background: var(--row); }
+.kn-les .t { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kn-les small { font-size: 11px; color: var(--faint2); }
+.kn-les.done .t { color: var(--faint); }
+.kn-les.skipped .t { color: var(--faint2); text-decoration: line-through; }
+.kn-les.next { background: var(--ct); }
+.kn-lcheck { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--c); background: transparent; padding: 5px; cursor: pointer; }
+.kn-lcheck svg { width: 100%; height: 100%; stroke: transparent; }
+.kn-lcheck:hover svg { stroke: var(--faint2); }
+.kn-les.done .kn-lcheck { background: var(--c); }
+.kn-les.done .kn-lcheck svg { stroke: #1A0F0A; }
+.kn-les.skipped .kn-lcheck { border-style: dashed; opacity: .4; cursor: default; }
+.kn-skip { opacity: 0; }
+.kn-les:hover .kn-skip, .kn-les:focus-within .kn-skip, .kn-les.skipped .kn-skip { opacity: 1; }
+.kn-les .x { opacity: 0; width: 28px; height: 28px; border: none; background: transparent; color: var(--faint); font-size: 18px; cursor: pointer; border-radius: 50%; }
+.kn-les:hover .x, .kn-les:focus-within .x { opacity: 1; }
+.kn-ladd { padding: 4px 6px 0 48px; }
+.kn-ladd .field { width: 100%; }
+.kn-import { display: flex; flex-direction: column; gap: 8px; }
+.kn-import textarea { height: auto; min-height: 120px; padding: 10px 12px; resize: vertical; font: 13px/1.5 var(--font); }
+.kn-derived { font-weight: 400 !important; font-size: 13px !important; color: var(--faint) !important; }

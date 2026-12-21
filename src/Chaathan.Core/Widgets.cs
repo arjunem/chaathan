@@ -23,6 +23,8 @@ public sealed class DashboardSettings
     /// <summary>Glass only: how far the background's colours are turned, 0-359 degrees.</summary>
     public int Hue { get; set; }
     public string Hotkey { get; set; } = DefaultHotkey;
+    /// <summary>Dots for learning sessions on the Today tab's calendar.</summary>
+    public bool LearningInCalendar { get; set; } = true;
     /// <summary>Keep the microphone open for "Chaathan dashboard". Off unless turned on.</summary>
     public bool ListenForVoice { get; set; }
     public List<WidgetPlacement> Widgets { get; set; } = WidgetLayout.Defaults();
@@ -49,7 +51,10 @@ public sealed class DashboardWindowPlace
 
 public static class WidgetCatalog
 {
-    public const string Today = "today", Week = "week", Year = "year";
+    public const string Today = "today", Week = "week", Knowledge = "knowledge", Year = "year";
+
+    /// <summary>The tabs, in the order they are shown.</summary>
+    public static readonly string[] Tabs = [Today, Week, Knowledge, Year];
 
     public static readonly string[] Themes = ["glass", "ember", "ocean", "forest", "paper", "violet", "mono"];
 
@@ -66,6 +71,12 @@ public static class WidgetCatalog
         new("reading", Today, "Reading", ["2x1", "2x2"]),
         new("weekcal", Week, "Week calendar", ["4x2", "3x2"]),
         new("weeknums", Week, "Week in numbers", ["4x1", "2x2"]),
+        new("learn-today", Knowledge, "Today's sessions", ["1x2", "2x2", "1x1"]),
+        new("learn-focus", Knowledge, "Focus course", ["1x2", "2x2"]),
+        new("learn-list", Knowledge, "Courses", ["1x2", "2x2", "2x1"]),
+        new("learn-calendar", Knowledge, "Calendar with lessons", ["1x2", "2x2"]),
+        new("learn-tiles", Knowledge, "Progress tiles", ["2x1", "2x2", "4x1"]),
+        new("learn-streak", Knowledge, "Study streak", ["2x1", "2x2"]),
         new("areas", Year, "Life areas", ["2x2", "4x2"]),
         new("radar", Year, "Balance", ["2x2", "1x2"]),
         new("heatmap", Year, "Year heatmap", ["4x1"]),

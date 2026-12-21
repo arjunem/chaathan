@@ -49,6 +49,17 @@ public sealed class NotionSyncState
     /// <summary>The values last written for each day (date → fingerprint).</summary>
     public Dictionary<string, string> Days { get; set; } = [];
     public DateTime? DeviceSeenUtc { get; set; }
+    public string? CoursesId { get; set; }
+    public string? LogId { get; set; }
+    public string? LessonsId { get; set; }
+    /// <summary>Lessons by id.</summary>
+    public Dictionary<string, SyncedItem> Lessons { get; set; } = [];
+    /// <summary>Courses by id.</summary>
+    public Dictionary<string, SyncedItem> Courses { get; set; } = [];
+    /// <summary>Learning Log rows read into the journal: page id → last-edited time.</summary>
+    public Dictionary<string, DateTime> LogRows { get; set; } = [];
+    /// <summary>This device's study minutes last written per course and day ("course|date" → fingerprint).</summary>
+    public Dictionary<string, string> StudyDays { get; set; } = [];
 }
 
 public sealed class NotionSyncStateStore(string folder)
@@ -99,6 +110,9 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
     public const string BooksTitle = "Chaathan Books";
     public const string DailyTitle = "Chaathan Daily Log";
     public const string DevicesTitle = "Chaathan Devices";
+    public const string CoursesTitle = "Chaathan Courses";
+    public const string LogTitle = "Chaathan Learning Log";
+    public const string LessonsTitle = "Chaathan Lessons";
     public const int DailyDays = 30;
     /// <summary>Day pages this recent are always read; older ones only when their edit time moved.</summary>
     public const int AlwaysReadDays = 3;
@@ -113,6 +127,12 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
     private sealed record BookPush(Guid Id, string? PageId, JsonObject Props, DateTime LocalUpdated);
 
     private sealed record DayPush(string Date, string? PageId, JsonObject Props, string Fingerprint);
+
+    private sealed record CoursePush(Guid Id, string? PageId, JsonObject Props, DateTime LocalUpdated);
+
+    private sealed record LessonPush(Guid Id, Guid CourseId, string? PageId, JsonObject Props, DateTime LocalUpdated);
+
+    private sealed record StudyPush(string Key, string? PageId, JsonObject Props, string Fingerprint);
 
     private sealed record Seen(Stamped Item, DateTime Edited, string BlockId, string PageId);
 
@@ -136,6 +156,10 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
         state.DailyId ??= await FindAsync(DailyTitle, ct);
         state.DevicesId ??= await FindAsync(DevicesTitle, ct);
         await RegisterDeviceAsync(ct);
+        // Learning came later: a page without these databases still syncs the rest.
+        state.CoursesId ??= await api.FindDataSourceAsync(CoursesTitle, ct);
+        state.LogId ??= await api.FindDataSourceAsync(LogTitle, ct);
+        state.LessonsId ??= await api.FindDataSourceAsync(LessonsTitle, ct);
 
         var pulled = 0;
         var pushed = 0;
@@ -208,6 +232,65 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
             }
         }
 
+        // ---- read Notion: courses ----
+        var courseRows = new Dictionary<Guid, NotionPage>();
+        var courseSeen = new Dictionary<Guid, (Stamped Item, DateTime Edited)>();
+        if (state.CoursesId is { } coursesId)
+            foreach (var read in await api.QueryAsync(coursesId, null, ct))
+            {
+                if (NotionProps.GetText(read.Properties, "Title").Length == 0 && !NotionProps.GetBool(read.Properties, "Deleted")) continue;
+                var (id, page) = await WithItemIdAsync(read, ct);
+                courseRows[id] = page;
+                if (!state.Courses.TryGetValue(id.ToString(), out var s) || s.LastEdited != page.LastEdited)
+                {
+                    var course = ReadCourse(page, id);
+                    remote.Courses.Add(course);
+                    courseSeen[id] = (course, page.LastEdited);
+                }
+            }
+        var courseOfPage = courseRows.ToDictionary(r => Bare(r.Value.Id), r => r.Key);
+
+        // ---- read Notion: the syllabus ----
+        var lessonRows = new Dictionary<Guid, NotionPage>();
+        var lessonSeen = new Dictionary<Guid, (Stamped Item, DateTime Edited)>();
+        if (state.LessonsId is { } lessonsId)
+            foreach (var read in await api.QueryAsync(lessonsId, null, ct))
+            {
+                if (NotionProps.GetText(read.Properties, "Lesson").Length == 0 && !NotionProps.GetBool(read.Properties, "Deleted")) continue;
+                var course = NotionProps.GetRelation(read.Properties, "Course").Select(Bare)
+                    .Select(id => courseOfPage.TryGetValue(id, out var c) ? c : (Guid?)null).FirstOrDefault(c => c is not null);
+                if (course is null) continue; // a lesson needs its course
+                var (id, page) = await WithItemIdAsync(read, ct);
+                lessonRows[id] = page;
+                if (!state.Lessons.TryGetValue(id.ToString(), out var s) || s.LastEdited != page.LastEdited)
+                {
+                    var lesson = ReadLesson(page, id, course.Value);
+                    remote.Lessons.Add(lesson);
+                    lessonSeen[id] = (lesson, page.LastEdited);
+                }
+            }
+
+        // ---- read Notion: the learning log ----
+        // Sessions from the AI chats, typed in, or other devices' study minutes; this device's own
+        // minutes rows are only written, never read back.
+        var logPages = new HashSet<string>();
+        var studyRows = new Dictionary<string, string>(); // this device's rows: Item ID → page id
+        if (state.LogId is { } logId)
+            foreach (var page in await api.QueryAsync(logId, null, ct))
+            {
+                var p = page.Properties;
+                if (NotionProps.GetSelect(p, "Source") == "App" && NotionProps.GetText(p, "Device") == deviceId)
+                {
+                    studyRows.TryAdd(NotionProps.GetText(p, "Item ID"), page.Id);
+                    continue;
+                }
+                logPages.Add(page.Id);
+                if (state.LogRows.TryGetValue(page.Id, out var seenAt) && seenAt == page.LastEdited) continue;
+                remote.Study.Add(ReadStudy(page, courseOfPage));
+                state.LogRows[page.Id] = page.LastEdited;
+                pulled++;
+            }
+
         // ---- read Notion: this system's days ----
         var dayRows = new Dictionary<DateOnly, string>();
         var mineFilter = new JsonObject { ["property"] = "Device", ["rich_text"] = new JsonObject { ["equals"] = deviceId } };
@@ -218,8 +301,19 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
         var notePushes = new List<NotePush>();
         var bookPushes = new List<BookPush>();
         var days = new List<DayPush>();
+        var coursePushes = new List<CoursePush>();
+        var lessonPushes = new List<LessonPush>();
+        var studyPushes = new List<StudyPush>();
         await onJournal(() =>
         {
+            // A Learning Log row deleted in Notion takes its session out of the journal.
+            if (state.LogId is not null)
+            {
+                var removed = journal.Study.RemoveAll(x => x.FromNotion && x.PageId is { } id && !logPages.Contains(id));
+                foreach (var gone in state.LogRows.Keys.Where(k => !logPages.Contains(k)).ToList()) state.LogRows.Remove(gone);
+                pulled += removed;
+            }
+
             // Notion keeps less than we do: don't let that change what it only echoes.
             foreach (var n in remote.Notes.Where(n => !n.Deleted))
                 if (journal.Notes.FirstOrDefault(x => x.Id == n.Id) is { } local)
@@ -234,7 +328,39 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
             journal.Merge(remote);
             foreach (var n in journal.Notes) VisitNote(n);
             foreach (var b in journal.Books) VisitBook(b);
-            if (pulled > 0) saveJournal();
+            foreach (var x in journal.Lessons) VisitLesson(x);
+            // Lessons that came from Notion move their course's counts.
+            var refreshed = journal.RefreshCourses(new Change(deviceId, DateTime.Now)) > 0;
+            if (state.CoursesId is not null)
+                foreach (var x in journal.Courses) VisitCourse(x);
+            if (pulled > 0 || refreshed) saveJournal();
+
+            // This device's study minutes: one row per course and day, as the daily log does.
+            if (state.LogId is not null)
+                for (var d = today.AddDays(-DailyDays + 1); d <= today; d = d.AddDays(1))
+                    foreach (var group in journal.Study.Where(x => x.Date == d && !x.FromNotion && x.DeviceId == deviceId && x.CourseId is not null)
+                                 .GroupBy(x => x.CourseId!.Value))
+                    {
+                        if (journal.Courses.FirstOrDefault(x => x.Id == group.Key) is not { } course) continue;
+                        var minutes = Math.Max(0, group.Sum(x => x.Minutes));
+                        var key = $"{group.Key}|{d:yyyy-MM-dd}";
+                        var itemId = StudyRowId(group.Key, d).ToString();
+                        var row = studyRows.GetValueOrDefault(itemId);
+                        if (row is null && minutes == 0) continue;
+                        var coursePage = courseRows.TryGetValue(course.Id, out var cp) ? cp.Id : null;
+                        var fingerprint = string.Join('|', minutes, course.ShortName, coursePage);
+                        if (row is not null && state.StudyDays.TryGetValue(key, out var last) && last == fingerprint) continue;
+                        studyPushes.Add(new StudyPush(key, row, new JsonObject
+                        {
+                            ["Session"] = NotionProps.Title($"{d:yyyy-MM-dd} · {(course.Deleted ? "(deleted)" : course.ShortName)} · {SystemName}"),
+                            ["Date"] = NotionProps.Date((DateOnly?)d),
+                            ["Course"] = NotionProps.Relation(coursePage is null ? [] : [coursePage]),
+                            ["Minutes"] = NotionProps.Number(minutes),
+                            ["Source"] = NotionProps.Select("App"),
+                            ["Item ID"] = NotionProps.Rich(itemId),
+                            ["Device"] = NotionProps.Rich(deviceId),
+                        }, fingerprint));
+                    }
 
             var habits = journal.LiveHabits.ToList();
             for (var d = today.AddDays(-DailyDays + 1); d <= today; d = d.AddDays(1))
@@ -310,6 +436,38 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
                 bookPushes.Add(new BookPush(item.Id, row?.Id, BookProps(item), item.UpdatedAt));
         }
 
+        void VisitLesson(CourseLesson item)
+        {
+            if (state.LessonsId is null) return;
+            var key = item.Id.ToString();
+            if (lessonSeen.TryGetValue(item.Id, out var c) && ReferenceEquals(c.Item, item))
+            {
+                state.Lessons[key] = new SyncedItem { LastEdited = c.Edited, LocalUpdated = item.UpdatedAt };
+                pulled++;
+                return;
+            }
+            var inSync = lessonRows.ContainsKey(item.Id) && !lessonSeen.ContainsKey(item.Id)
+                && state.Lessons.TryGetValue(key, out var s) && s.LocalUpdated == item.UpdatedAt;
+            if (!inSync)
+                lessonPushes.Add(new LessonPush(item.Id, item.CourseId, lessonRows.TryGetValue(item.Id, out var row) ? row.Id : null,
+                    LessonProps(item), item.UpdatedAt));
+        }
+
+        void VisitCourse(Course item)
+        {
+            var key = item.Id.ToString();
+            if (courseSeen.TryGetValue(item.Id, out var c) && ReferenceEquals(c.Item, item))
+            {
+                state.Courses[key] = new SyncedItem { LastEdited = c.Edited, LocalUpdated = item.UpdatedAt };
+                pulled++;
+                return;
+            }
+            var inSync = courseRows.ContainsKey(item.Id) && !courseSeen.ContainsKey(item.Id)
+                && state.Courses.TryGetValue(key, out var s) && s.LocalUpdated == item.UpdatedAt;
+            if (!inSync)
+                coursePushes.Add(new CoursePush(item.Id, courseRows.TryGetValue(item.Id, out var row) ? row.Id : null, CourseProps(item), item.UpdatedAt));
+        }
+
         // ---- write Notion: notes ----
         var touched = new HashSet<string>();
         foreach (var p in notePushes)
@@ -368,6 +526,34 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
                 ? await api.CreateAsync(state.BooksId, p.Props, ct)
                 : await api.UpdateAsync(p.PageId, p.Props, ct);
             state.Items[p.Id.ToString()] = new SyncedItem { LastEdited = written.LastEdited, LocalUpdated = p.LocalUpdated };
+            pushed++;
+        }
+        foreach (var p in coursePushes)
+        {
+            var written = p.PageId is null
+                ? await api.CreateAsync(state.CoursesId!, p.Props, ct)
+                : await api.UpdateAsync(p.PageId, p.Props, ct);
+            state.Courses[p.Id.ToString()] = new SyncedItem { LastEdited = written.LastEdited, LocalUpdated = p.LocalUpdated };
+            if (p.PageId is null) courseRows[p.Id] = written;
+            pushed++;
+        }
+        foreach (var p in lessonPushes)
+        {
+            // A lesson goes to Notion once its course has a row there.
+            if (!courseRows.TryGetValue(p.CourseId, out var coursePage)) continue;
+            p.Props["Course"] = NotionProps.Relation([coursePage.Id]);
+            var written = p.PageId is null
+                ? await api.CreateAsync(state.LessonsId!, p.Props, ct)
+                : await api.UpdateAsync(p.PageId, p.Props, ct);
+            state.Lessons[p.Id.ToString()] = new SyncedItem { LastEdited = written.LastEdited, LocalUpdated = p.LocalUpdated };
+            pushed++;
+        }
+        // Rows for courses made here just now can only point at their course on the next sync.
+        foreach (var p in studyPushes)
+        {
+            if (p.PageId is null) await api.CreateAsync(state.LogId!, p.Props, ct);
+            else await api.UpdateAsync(p.PageId, p.Props, ct);
+            state.StudyDays[p.Key] = p.Fingerprint;
             pushed++;
         }
         foreach (var d in days)
@@ -491,4 +677,145 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
     }
 
     private static string Clip(string text, int max) => text.Length <= max ? text : text[..max];
+
+    // ---- learning ----
+
+    private static readonly string[] DayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+    /// <summary>A Notion id without dashes, in lower case, to compare ids written either way.</summary>
+    private static string Bare(string id) => id.Replace("-", "", StringComparison.Ordinal).ToLowerInvariant();
+
+    /// <summary>The Item ID of this device's minutes row for a course and day: the same every sync.</summary>
+    private Guid StudyRowId(Guid courseId, DateOnly day)
+    {
+        var bytes = System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes($"{deviceId}|{courseId}|{day:yyyy-MM-dd}"));
+        return new Guid(bytes);
+    }
+
+    private JsonObject CourseProps(Course x) => new()
+    {
+        ["Title"] = NotionProps.Title(x.Deleted || x.Title.Length == 0 ? "(deleted)" : x.Title),
+        ["Short name"] = NotionProps.Rich(x.ShortName),
+        ["Monogram"] = NotionProps.Rich(x.Monogram),
+        ["Color"] = NotionProps.Rich(x.Color),
+        ["Lessons done"] = NotionProps.Number(x.LessonsDone),
+        ["Lessons total"] = NotionProps.Number(x.LessonsTotal),
+        ["Next lesson"] = NotionProps.Rich(x.NextLesson),
+        ["Days"] = NotionProps.MultiSelect(Journal.MondayFirst.Where(x.Days.Contains).Select(d => DayNames[(int)d])),
+        ["Time"] = NotionProps.Rich(x.Time.ToString("HH:mm", CultureInfo.InvariantCulture)),
+        ["Goal minutes"] = NotionProps.Number(x.Minutes),
+        ["Show in calendar"] = NotionProps.Check(x.ShowInCalendar),
+        ["Remind before"] = NotionProps.Check(x.RemindBefore),
+        ["Target date"] = NotionProps.Date(x.TargetDate),
+        ["Status"] = NotionProps.Select(x.Status),
+        ["Modules"] = NotionProps.Rich(CourseModule.Format(x.Modules)),
+        ["Deleted"] = NotionProps.Check(x.Deleted),
+        ["Item ID"] = NotionProps.Rich(x.Id.ToString()),
+        ["Device"] = NotionProps.Rich(x.DeviceId),
+        ["System"] = NotionProps.Rich(NameOf(x.DeviceId)),
+    };
+
+    private static readonly string[] StatusNames = ["To do", "Done", "Skipped"];
+
+    private static JsonObject LessonProps(CourseLesson x) => new()
+    {
+        ["Lesson"] = NotionProps.Title(x.Deleted || x.Title.Length == 0 ? "(deleted)" : x.Title),
+        ["Section"] = NotionProps.Rich(x.Section),
+        ["Order"] = NotionProps.Number(x.Order),
+        ["Status"] = NotionProps.Select(StatusNames[(int)x.State]),
+        ["Done on"] = NotionProps.Date(x.DoneOn),
+        ["Deleted"] = NotionProps.Check(x.Deleted),
+        ["Item ID"] = NotionProps.Rich(x.Id.ToString()),
+        ["Device"] = NotionProps.Rich(x.DeviceId),
+    };
+
+    private static CourseLesson ReadLesson(NotionPage page, Guid id, Guid courseId)
+    {
+        var p = page.Properties;
+        var deleted = NotionProps.GetBool(p, "Deleted");
+        var state = Array.IndexOf(StatusNames, NotionProps.GetSelect(p, "Status")) switch { 1 => LessonState.Done, 2 => LessonState.Skipped, _ => LessonState.Todo };
+        return new CourseLesson
+        {
+            Id = id,
+            CourseId = courseId,
+            Title = deleted ? "" : Clip(NotionProps.GetText(p, "Lesson"), Journal.MaxName * 2),
+            Section = Clip(NotionProps.GetText(p, "Section"), Journal.MaxName),
+            Order = NotionProps.GetNumber(p, "Order") ?? 0,
+            State = state,
+            DoneOn = state == LessonState.Done ? NotionProps.GetDay(p, "Done on") ?? DateOnly.FromDateTime(page.LastEdited.ToLocalTime()) : null,
+            Deleted = deleted,
+            UpdatedAt = page.LastEdited,
+            DeviceId = NotionProps.GetText(p, "Device") is { Length: > 0 } device ? device : "notion",
+        };
+    }
+
+    private static Course ReadCourse(NotionPage page, Guid id)
+    {
+        var p = page.Properties;
+        var deleted = NotionProps.GetBool(p, "Deleted");
+        var title = deleted ? "" : Clip(NotionProps.GetText(p, "Title"), Journal.MaxName * 2);
+        var shortName = Clip(NotionProps.GetText(p, "Short name"), 24);
+        if (shortName.Length == 0 && title.Length > 0) shortName = Journal.ShortNameOf(title);
+        var total = Math.Clamp((int)(NotionProps.GetNumber(p, "Lessons total") ?? 0), 0, Journal.MaxLessons);
+        var color = NotionProps.GetText(p, "Color");
+        var monogram = Clip(NotionProps.GetText(p, "Monogram"), 2);
+        var status = NotionProps.GetSelect(p, "Status");
+        var time = TimeOnly.TryParseExact(NotionProps.GetText(p, "Time"), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)
+            ? t : new TimeOnly(7, 0);
+        return new Course
+        {
+            Id = id,
+            Title = title,
+            ShortName = shortName,
+            Monogram = monogram.Length > 0 ? monogram : Journal.MonogramOf(shortName),
+            Color = Journal.IsColor(color) ? color.ToUpperInvariant() : Course.Palette[0],
+            LessonsTotal = total,
+            LessonsDone = Math.Clamp((int)(NotionProps.GetNumber(p, "Lessons done") ?? 0), 0, total > 0 ? total : Journal.MaxLessons),
+            NextLesson = Clip(NotionProps.GetText(p, "Next lesson"), Journal.MaxName * 2),
+            Days = [.. Journal.MondayFirst.Where(d => NotionProps.GetMultiSelect(p, "Days").Contains(DayNames[(int)d], StringComparer.OrdinalIgnoreCase))],
+            Time = time,
+            Minutes = Math.Clamp((int)(NotionProps.GetNumber(p, "Goal minutes") ?? 30), 5, 600),
+            ShowInCalendar = NotionProps.GetBool(p, "Show in calendar"),
+            RemindBefore = NotionProps.GetBool(p, "Remind before"),
+            TargetDate = NotionProps.GetDay(p, "Target date"),
+            Status = Journal.Statuses.Contains(status) ? status : "Active",
+            Modules = CourseModule.Parse(NotionProps.GetText(p, "Modules")),
+            Added = DateOnly.FromDateTime(page.Created.ToLocalTime()),
+            Deleted = deleted,
+            UpdatedAt = page.LastEdited,
+            DeviceId = NotionProps.GetText(p, "Device") is { Length: > 0 } device ? device : "notion",
+        };
+    }
+
+    private static StudyEntry ReadStudy(NotionPage page, Dictionary<string, Guid> courseOfPage)
+    {
+        var p = page.Properties;
+        var course = NotionProps.GetRelation(p, "Course").Select(Bare).Select(id => courseOfPage.TryGetValue(id, out var c) ? c : (Guid?)null)
+            .FirstOrDefault(c => c is not null);
+        var confidence = NotionProps.GetNumber(p, "Confidence");
+        var timed = NotionProps.HasTime(p, "Date");
+        var start = timed ? NotionProps.GetDateTime(p, "Date")?.ToLocalTime() : null;
+        var end = timed ? NotionProps.GetDateTimeEnd(p, "Date")?.ToLocalTime() : null;
+        var source = NotionProps.GetSelect(p, "Source");
+        return new StudyEntry
+        {
+            Id = Guid.TryParse(page.Id, out var id) ? id : Guid.NewGuid(),
+            CourseId = course,
+            Date = NotionProps.GetDay(p, "Date") ?? DateOnly.FromDateTime(page.Created.ToLocalTime()),
+            Minutes = Math.Clamp((int)Math.Round(NotionProps.GetNumber(p, "Minutes") ?? 0), 0, Journal.MaxStudyMinutes),
+            Module = Clip(NotionProps.GetText(p, "Module"), Journal.MaxName),
+            Lessons = Math.Clamp((int)(NotionProps.GetNumber(p, "Lessons completed") ?? 0), 0, 1000),
+            Source = source.Length > 0 ? source : "Manual",
+            Title = Clip(NotionProps.GetText(p, "Session"), Journal.MaxName * 3),
+            Takeaways = Clip(NotionProps.GetText(p, "Key takeaways"), Journal.MaxText),
+            NextStep = Clip(NotionProps.GetText(p, "Next step"), Journal.MaxName * 2),
+            Confidence = confidence is { } c1 ? Math.Clamp((int)Math.Round(c1), 1, 5) : null,
+            Start = start is { } st ? TimeOnly.FromDateTime(st) : null,
+            End = end is { } en ? TimeOnly.FromDateTime(en) : null,
+            PageId = page.Id,
+            FromNotion = true,
+            UpdatedAt = page.LastEdited,
+            DeviceId = "notion",
+        };
+    }
 }

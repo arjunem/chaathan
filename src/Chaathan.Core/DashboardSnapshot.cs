@@ -74,7 +74,7 @@ public sealed record LookView(string Theme, int Shade, int Hue, IReadOnlyList<st
 public sealed record WidgetView(string Id, string Tab, string Label, string Size, IReadOnlyList<string> Sizes, bool Visible, int Order);
 
 /// <summary>What the dashboard page shows, built in one place so the page holds no data of its own.</summary>
-public sealed record DashboardSnapshot(
+public sealed partial record DashboardSnapshot(
     string Today,
     string Clock,
     string Greeting,
@@ -92,7 +92,8 @@ public sealed record DashboardSnapshot(
     LookView Look,
     IReadOnlyList<WidgetView> Widgets,
     string Hotkey,
-    DayView? Day = null)
+    DayView? Day = null,
+    KnowledgeView? Knowledge = null)
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -143,7 +144,8 @@ public sealed record DashboardSnapshot(
                 return new WidgetView(p.Id, kind.Tab, kind.Label, p.Size, kind.Sizes, p.Visible, p.Order);
             })],
             Hotkey: input.Settings.Hotkey,
-            Day: input.Day is { } day ? BuildDay(input, day, today) : null);
+            Day: input.Day is { } day ? BuildDay(input, day, today) : null,
+            Knowledge: BuildKnowledge(j, now, input.Settings.LearningInCalendar));
     }
 
     private static DayView BuildDay(DashboardInput input, DateOnly day, DateOnly today)

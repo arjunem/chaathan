@@ -1,6 +1,7 @@
 # Notion sync
 
-Notes and books sync **both ways** with the Chaathan page in Notion; the daily log is **pushed only**.
+Notes, books and courses sync **both ways** with the Chaathan page in Notion; the daily log is **pushed only**;
+the learning log is **read** (sessions from AI chats) and gets this PC's study minutes.
 
 ## Set up (once per PC)
 
@@ -10,8 +11,9 @@ Notes and books sync **both ways** with the Chaathan page in Notion; the daily l
 4. Tray menu → **Notion sync** → **Use token from clipboard**. The app checks it, keeps it encrypted
    (Windows DPAPI, `notion-token.bin`; never in `settings.json`) and syncs.
 
-The app finds four databases on the page by title: **Chaathan Notes**, **Chaathan Books**,
-**Chaathan Daily Log**, **Chaathan Devices**. Don't rename them.
+The app finds the databases on the page by title: **Chaathan Notes**, **Chaathan Books**,
+**Chaathan Daily Log**, **Chaathan Devices**, and for the Knowledge tab **Chaathan Courses**,
+**Chaathan Lessons** and **Chaathan Learning Log** (these are optional: without them the rest still syncs). Don't rename them.
 
 ## How it works
 
@@ -31,3 +33,24 @@ The app finds four databases on the page by title: **Chaathan Notes**, **Chaatha
 - The daily log has one row per device and day (last 30 days), so devices never overwrite each other.
   Water and reading are per-device logs, so these rows are a mirror: edits to them in Notion are not read back.
 - State lives in `notion-sync.json` next to the journal; deleting it only makes the next sync compare everything.
+
+## Learning (the Knowledge tab)
+
+- **Courses** are rows matched by `Item ID`, like books: newest change wins. A course typed by hand in
+  Notion (or made by "Chaathan, new course" in a chat) is adopted. `Days` is a multi-select (Mon…Sun),
+  `Time` is text ("07:00"), `Modules` is text: `Name:done/total; Name:done/total`.
+- **Learning Log** rows are sessions. The app reads every row except its own minutes rows: date, minutes,
+  module, lessons, source, takeaways, confidence, and links it to its course through the `Course` relation.
+  It shows them in the course's detail panel (with a button that opens the row in Notion) and counts the
+  minutes in the charts and the streak. Edits in Notion are read again; a deleted row leaves the journal.
+- **Lessons** are the syllabus: rows matched by `Item ID`, linked to their course by the `Course` relation,
+  grouped by `Section` and sorted by `Order`. `Status` is To do, Done or Skipped. They sync both ways,
+  newest wins; a row without a course is left alone. With lessons, the course's `Lessons done`,
+  `Lessons total`, `Next lesson` and `Modules` are worked out from them (skipped lessons leave the total)
+  and written back to the course row.
+- A log row's `Lessons completed` is history only: the lessons themselves are ticked. A log row's `Date`
+  can be a range with times (start to end); the panel shows it as "07:05–07:45".
+- The ±10 min buttons write **one row per course, day and PC** (`Source` = App, `Device` = this PC),
+  updated as the minutes change. Other PCs read those rows; the PC that wrote them doesn't.
+- Session ticks (✓) stay on the PC.
+- The prompts for "Chaathan, save the plan" and "Chaathan, log it" are in [Learning-Log-Prompt.md](Learning-Log-Prompt.md).

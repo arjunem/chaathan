@@ -4,7 +4,7 @@
 'use strict';
 (() => {
   const host = window.chrome && window.chrome.webview;
-  const S = { snap: null, tab: 'today', edit: false, monthOffset: 0, weekOffset: 0, dragId: null, editing: null, clearKey: null,
+  const S = { secOpen: {}, snap: null, tab: 'today', edit: false, monthOffset: 0, weekOffset: 0, dragId: null, editing: null, clearKey: null,
     win: { floating: false, screens: 1 } };
   const $ = (id) => document.getElementById(id);
   const post = (type, data) => host && host.postMessage(JSON.stringify({ type, ...(data || {}) }));
@@ -30,6 +30,7 @@
     full: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>',
     screen: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h5M8.5 14v4M17 9h5M19.5 6.5 22 9l-2.5 2.5"/></svg>',
   };
+  const TABS = ['today', 'week', 'knowledge', 'year'];
   const SIZE_NAMES = { '1x1': 'Small', '2x1': 'Wide', '1x2': 'Tall', '2x2': 'Large', '3x2': 'Big', '4x1': 'Strip', '4x2': 'Full' };
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -236,7 +237,7 @@
         const today = c.getFullYear() === y && c.getMonth() === m - 1 && c.getDate() === d;
         const date = isoOf(c), open = s.day && s.day.date === date;
         cells += `<button class="d${c.getMonth() !== first.getMonth() ? ' out' : ''}${today ? ' today' : ''}${open ? ' open' : ''}"
-          data-act="day" data-v="${date}" aria-label="Show ${c.toDateString()}">${c.getDate()}</button>`;
+          data-act="day" data-v="${date}" aria-label="Show ${c.toDateString()}">${c.getDate()}${s.knowledge && s.knowledge.inCalendar ? courseDots(s.knowledge, c) : ''}</button>`;
       }
       const nav = `<button class="btn small icon" data-act="month" data-v="-1" aria-label="Previous month">‹</button>
         ${S.monthOffset ? '<button class="btn small" data-act="month" data-v="0">Today</button>' : ''}
@@ -437,6 +438,305 @@
     },
   };
 
+  // ---- knowledge: learning courses -------------------------------------------------------------
+  // Six widgets and a detail panel. Every course carries its own colour, checked here before it
+  // goes into a style.
+
+  const DAYS_M = [1, 2, 3, 4, 5, 6, 0]; // Monday first, as the page counts days (0 = Sunday)
+  const DAY_LETTER = { 1: 'M', 2: 'T', 3: 'W', 4: 'T', 5: 'F', 6: 'S', 0: 'S' };
+  const DAY_NAME = { 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 0: 'Sunday' };
+  const colorOf = (c) => (/^#[0-9a-f]{6}$/i.test(c && c.color) ? c.color : '#FF8A3D');
+  const cvars = (c) => `--c:${colorOf(c)};--ct:${colorOf(c)}26;--cs:${colorOf(c)}99`;
+  const courseById = (s, id) => (s.knowledge ? s.knowledge.courses.find((c) => c.id === id) : null);
+  const hoursOf = (min) => (Math.round(min / 6) / 10).toString();
+  const BADGE = { done: 'Done', next: 'Up next', later: 'Later', missed: 'Missed' };
+
+  const cring = (c, size, stroke) => {
+    const r = size / 2 - stroke / 2 - 1, len = 2 * Math.PI * r, on = len * clamp(c.percent, 0, 100) / 100;
+    return `<div class="cring" style="${cvars(c)};width:${size}px;height:${size}px"><svg width="${size}" height="${size}" aria-hidden="true">
+      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--track)" stroke-width="${stroke}"/>
+      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--c)" stroke-width="${stroke}" stroke-linecap="round"
+        stroke-dasharray="${on.toFixed(1)} ${len.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>
+      <span>${c.percent}%</span></div>`;
+  };
+
+  const spark = (c) => {
+    const vals = c.week.map((d) => d.value), mx = Math.max(c.minutes, ...vals) || 1;
+    const pts = vals.map((v, i) => `${(4 + i * 92 / 6).toFixed(1)},${(21 - v / mx * 18).toFixed(1)}`).join(' ');
+    return `<svg class="spark" width="100" height="24" viewBox="0 0 100 24" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${colorOf(c)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  };
+
+  const noCourses = (title) => `<section class="card">${head('book', title)}
+      <div class="empty kn-empty">Add your first course.
+        <input class="field" data-key="course-new-${title}" data-enter="course.add" maxlength="120" placeholder="Course title, press Enter" aria-label="New course title"></div></section>`;
+
+  Object.assign(W, {
+    'learn-list'(s) {
+      const k = s.knowledge;
+      if (!k.courses.length) return noCourses('Learning');
+      const rows = k.courses.map((c) => `<button class="kn-row" style="${cvars(c)}" data-act="course.open" data-id="${esc(c.id)}" aria-label="Open ${esc(c.title)}">
+          <span class="kn-line"><i class="kn-dot"></i><b title="${esc(c.title)}">${esc(c.title)}</b><span class="kn-pct">${c.percent}%</span></span>
+          <span class="kn-bar"><span style="width:${clamp(c.percent, 0, 100)}%"></span></span>
+          <span class="kn-line small"><span>${c.lessonsDone}/${c.lessonsTotal || '?'} lessons</span><span>${esc(c.status === 'Active' ? c.schedule : c.status)} · ${esc(c.time)}</span></span></button>`).join('');
+      return `<section class="card">${head('book', 'Learning', `${k.done} of ${k.scheduled} today`)}
+        <div class="scroll kn-list" data-scroll="kn-list">${rows}</div>
+        <div class="add"><input class="field" data-key="course-new" data-enter="course.add" maxlength="120" placeholder="Add a course, press Enter" aria-label="New course"></div></section>`;
+    },
+
+    'learn-focus'(s) {
+      const k = s.knowledge, list = k.courses;
+      if (!list.length) return noCourses('Focus');
+      if (!S.focusId || !list.some((c) => c.id === S.focusId)) S.focusId = k.focusId || list[0].id;
+      const at = list.findIndex((c) => c.id === S.focusId), c = list[at];
+      const goalPct = c.minutes ? clamp(c.minutesToday / c.minutes * 100, 0, 100) : 0;
+      const mx = Math.max(c.minutes, ...c.week.map((d) => d.value)) || 1;
+      const bars = c.week.map((d) => `<div class="kn-col${d.isToday ? ' today' : ''}" title="${esc(d.date)}: ${d.value} min">
+          <b class="${d.value >= c.minutes ? 'full' : d.value > 0 ? 'part' : ''}" style="height:${Math.max(4, d.value / mx * 100)}%"></b><span>${esc(d.day)}</span></div>`).join('');
+      const step = (dir, glyph) => list.length > 1
+        ? `<button class="round sm" data-act="course.focus" data-v="${dir}" aria-label="${dir < 0 ? 'Previous' : 'Next'} course">${glyph}</button>` : '';
+      return `<section class="card kn-focus" style="${cvars(c)}">
+        <div class="kn-top" data-act="course.open" data-id="${esc(c.id)}" role="button" tabindex="0" aria-label="Open ${esc(c.title)}">
+          <div class="kn-cover"><b>${esc(c.monogram)}</b><span>${Math.max(0, c.lessonsTotal - c.lessonsDone)} LEFT</span></div>
+          <div class="kn-info"><div class="kn-title">${esc(c.title)}</div>
+            ${c.nextLesson ? `<div class="muted">Next: ${esc(c.nextLesson)}</div>` : ''}
+            <div class="muted">${esc(c.schedule)} at ${esc(c.time)}</div></div>
+          ${cring(c, 84, 9)}</div>
+        <span class="lbl">Today</span>
+        <div class="kn-today"><div class="big">${c.minutesToday}<small> / ${c.minutes} min</small></div>
+          <div class="rd-step"><button class="round sm ghost" data-act="course.minutes" data-id="${esc(c.id)}" data-v="-10" aria-label="Take back 10 minutes">−</button>
+            <span>10 min</span><button class="round sm" data-act="course.minutes" data-id="${esc(c.id)}" data-v="10" aria-label="Add 10 minutes">+</button></div></div>
+        <div class="kn-bar"><span style="width:${goalPct}%"></span></div>
+        <span class="lbl">Last 7 days · ${c.weekMinutes} min</span>
+        <div class="kn-bars">${bars}</div>
+        <div class="kn-foot"><div class="rd-switch">${step(-1, '‹')}<span class="rd-count"><b>${at + 1}</b> of ${list.length}</span>${step(1, '›')}</div>
+          <span class="muted">${c.streak} day streak</span></div></section>`;
+    },
+
+    'learn-today'(s) {
+      const k = s.knowledge;
+      const pct = k.goalToday ? clamp(k.minutesToday / k.goalToday * 100, 0, 100) : 0;
+      const rows = k.sessions.map((x) => {
+        const c = courseById(s, x.courseId);
+        if (!c) return '';
+        const done = x.status === 'done';
+        return `<div class="kn-sess ${x.status}" style="${cvars(c)}">
+          <span class="kn-time">${esc(x.time)}</span><i class="kn-node${done ? ' on' : ''}"></i>
+          <div class="kn-card" data-act="course.open" data-id="${esc(c.id)}" role="button" tabindex="0" aria-label="Open ${esc(c.title)}">
+            <span><b>${esc(c.shortName)}</b><em class="kn-badge ${x.status}">${BADGE[x.status]}</em></span>
+            <small>${c.minutes} min${c.nextLesson ? ' · ' + esc(c.nextLesson) : ''}</small></div>
+          <button class="kn-tick${done ? ' on' : ''}" role="checkbox" aria-checked="${done}" data-act="session.toggle" data-id="${esc(c.id)}"
+            aria-label="${done ? 'Not done' : 'Done'}: ${esc(c.shortName)}">${ICON.tick}</button></div>`;
+      }).join('');
+      const note = ['Chaathan walks in 10 min before each session.',
+        k.notToday.length ? `${k.notToday.join('; ')}, so ${k.notToday.length === 1 ? 'it is' : 'they are'} not listed today.` : ''].join(' ');
+      return `<section class="card">${head('cal', k.todayLabel, `${k.minutesToday} of ${k.goalToday} min`)}
+        <div class="kn-bar accent"><span style="width:${pct}%"></span></div>
+        <div class="scroll kn-timeline" data-scroll="kn-today">${rows || `<div class="empty">${k.courses.length ? 'No sessions today.' : 'Add a course to plan its sessions.'}</div>`}</div>
+        ${k.courses.length ? `<div class="muted kn-note">${esc(note)}</div>` : ''}</section>`;
+    },
+
+    'learn-tiles'(s) {
+      const k = s.knowledge;
+      const tiles = k.courses.map((c) => `<button class="kn-tile" style="${cvars(c)}" data-act="course.open" data-id="${esc(c.id)}" aria-label="Open ${esc(c.title)}">
+          ${cring(c, 64, 7)}<b>${esc(c.shortName)}</b>${spark(c)}<small>${c.weekMinutes} min this week</small></button>`).join('');
+      return `<section class="card">${head('chart', 'Progress')}
+        <div class="scroll kn-tiles" data-scroll="kn-tiles">${tiles}
+          <button class="kn-tile add" data-act="course.new" aria-label="Add a course"><span>+</span>Add course</button></div></section>`;
+    },
+
+    'learn-streak'(s) {
+      const k = s.knowledge;
+      const rows = k.weeks.map((w) => `<span class="kn-wk">${esc(w.label)}</span>${w.days.map((d) =>
+        `<i class="kl${d.level < 0 ? 'f' : d.level}${d.isToday ? ' today' : ''}" title="${esc(d.date)}: ${d.minutes} min"></i>`).join('')}`).join('');
+      const todayCell = k.weeks.flatMap((w) => w.days).find((d) => d.isToday);
+      const tday = todayCell ? new Date(todayCell.date + 'T12:00') : null;
+      const label = tday ? `${DAY_NAME[tday.getDay()].slice(0, 3)} ${tday.getDate()}` : '';
+      const legend = `<span class="legend">${esc(label)} is today · Less <i class="kl0"></i><i class="kl1"></i><i class="kl2"></i><i class="kl3"></i><i class="kl4"></i> More</span>`;
+      return `<section class="card">${head('grid', 'Study streak', legend)}
+        <div class="kn-stats"><div><b class="accent">${k.streak}</b><small>day streak</small></div>
+          <div><b>${k.weekHours}<em>h</em></b><small>last 7 days</small></div>
+          <div><b>${k.totalHours}<em>h</em></b><small>all courses</small></div></div>
+        <div class="kn-heat"><span></span>${DAYS_M.map((d) => `<span class="kn-wd">${DAY_LETTER[d]}</span>`).join('')}${rows}</div></section>`;
+    },
+
+    'learn-calendar'(s) {
+      const k = s.knowledge, [y, m, d] = s.today.split('-').map(Number);
+      const first = new Date(y, m - 1 + S.monthOffset, 1), start = new Date(first);
+      start.setDate(1 - (first.getDay() + 6) % 7);
+      const sel = S.calDay || s.today;
+      let cells = DAYS_M.map((w) => `<span class="wd">${DAY_LETTER[w]}</span>`).join('');
+      for (let i = 0; i < 42; i++) {
+        const c = new Date(start); c.setDate(start.getDate() + i);
+        const date = isoOf(c), today = date === s.today;
+        cells += `<button class="d${c.getMonth() !== first.getMonth() ? ' out' : ''}${today ? ' today' : ''}${date === sel ? ' open' : ''}"
+          data-act="kn.day" data-v="${date}" aria-label="${c.toDateString()}">${c.getDate()}${courseDots(k, c)}</button>`;
+      }
+      const day = new Date(sel + 'T12:00');
+      const agenda = coursesOn(k, day).map((c) => `<button class="kn-agenda" style="${cvars(c)}" data-act="course.open" data-id="${esc(c.id)}">
+          <i></i><b>${esc(c.time)}</b><span>${esc(c.shortName)}</span><small>${c.minutes} min</small></button>`).join('');
+      const nav = `<button class="btn small icon" data-act="month" data-v="-1" aria-label="Previous month">‹</button>
+        ${S.monthOffset ? '<button class="btn small" data-act="month" data-v="0">Today</button>' : ''}
+        <button class="btn small icon" data-act="month" data-v="1" aria-label="Next month">›</button>`;
+      return `<section class="card">${head('cal', `${MONTHS[first.getMonth()]} ${first.getFullYear()}`, nav)}
+        <div class="month kn-month">${cells}</div>
+        <div class="kn-day"><span class="lbl">${esc(DAY_NAME[day.getDay()])}, ${esc(MONTHS[day.getMonth()])} ${day.getDate()}${sel === s.today ? ' · Today' : ''}</span>
+          <div class="scroll" data-scroll="kn-agenda">${agenda || '<div class="empty">Nothing scheduled.</div>'}</div></div>
+        <button class="kn-switch small${k.inCalendar ? ' on' : ''}" role="switch" aria-checked="${k.inCalendar}" data-act="learning.calendar"><i></i>Show learning sessions in the Today calendar</button></section>`;
+    },
+  });
+
+  /** Courses shown on a calendar day: active, on that weekday, with Show in calendar on. */
+  function coursesOn(k, day) {
+    if (!k) return [];
+    return k.courses.filter((c) => c.status === 'Active' && c.showInCalendar && c.days.includes(day.getDay()))
+      .sort((a, b) => a.time.localeCompare(b.time));
+  }
+
+  function courseDots(k, day) {
+    const on = coursesOn(k, day).slice(0, 5);
+    return on.length ? `<span class="kn-dots" aria-hidden="true">${on.map((c) => `<i style="background:${colorOf(c)}"></i>`).join('')}</span>` : '';
+  }
+
+  // ---- the course detail panel ------------------------------------------------------------------
+
+  function donut(c) {
+    const parts = c.modules.filter((m) => m.minutes > 0), total = parts.reduce((a, m) => a + m.minutes, 0);
+    const legend = c.modules.map((m, i) => `<li><i style="background:${colorOf(c)};opacity:${[1, 0.72, 0.5, 0.32][i % 4]}"></i>
+        <span>${esc(m.name)}${m.total ? ` <em>${m.done}/${m.total}</em>` : ''}</span><b>${hoursOf(m.minutes)} h</b></li>`).join('');
+    if (!total) return `<div class="kn-donut empty">No study time logged yet.</div>${legend ? `<ul class="kn-legend">${legend}</ul>` : ''}`;
+    const arc = (a0, a1, R, r) => {
+      const p = (a, rad) => [(80 + rad * Math.sin(a)).toFixed(2), (80 - rad * Math.cos(a)).toFixed(2)];
+      const L = a1 - a0 > Math.PI ? 1 : 0, A = p(a0, R), B = p(a1, R), C = p(a1, r), D = p(a0, r);
+      return `M${A[0]} ${A[1]}A${R} ${R} 0 ${L} 1 ${B[0]} ${B[1]}L${C[0]} ${C[1]}A${r} ${r} 0 ${L} 0 ${D[0]} ${D[1]}Z`;
+    };
+    let a = 0;
+    const gap = parts.length > 1 ? 0.03 : 0;
+    const segs = parts.map((m) => {
+      const i = c.modules.indexOf(m), sweep = m.minutes / total * 2 * Math.PI;
+      const path = sweep >= 2 * Math.PI - 0.001
+        ? `<circle cx="80" cy="80" r="65" fill="none" stroke="${colorOf(c)}" stroke-width="26"/>`
+        : `<path d="${arc(a + gap / 2, a + sweep - gap / 2, 78, 52)}" fill="${colorOf(c)}" opacity="${[1, 0.72, 0.5, 0.32][i % 4]}"><title>${esc(m.name)}: ${hoursOf(m.minutes)} h</title></path>`;
+      a += sweep;
+      return path;
+    }).join('');
+    return `<div class="kn-donut"><svg width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="Time by module">${segs}</svg>
+        <span><b>${hoursOf(total)}h</b>total</span></div><ul class="kn-legend">${legend}</ul>`;
+  }
+
+  function lineChart(c) {
+    const vals = c.last14.map((d) => d.value), W2 = 400, H = 150, P = 8;
+    const ymax = Math.max(c.minutes, ...vals, 1) * 1.2;
+    const x = (i) => P + i * (W2 - 2 * P) / 13, y = (v) => H - P - v / ymax * (H - 2 * P);
+    const pts = vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
+    const area = `M${x(0)},${H - P} L${pts.join(' L')} L${x(13)},${H - P} Z`;
+    const dots = c.last14.map((d, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(d.value).toFixed(1)}" r="4" fill="var(--bg)" stroke="${colorOf(c)}" stroke-width="2"><title>${esc(d.day)}: ${d.value} min</title></circle>`).join('');
+    return `<svg class="kn-line" viewBox="0 0 ${W2} ${H}" preserveAspectRatio="none" role="img" aria-label="Minutes per day, last 14 days">
+        <line x1="${P}" x2="${W2 - P}" y1="${y(c.minutes).toFixed(1)}" y2="${y(c.minutes).toFixed(1)}" stroke="var(--faint2)" stroke-dasharray="5 5"/>
+        <path d="${area}" fill="${colorOf(c)}" fill-opacity=".14"/>
+        <polyline points="${pts.join(' ')}" fill="none" stroke="${colorOf(c)}" stroke-width="3" stroke-linejoin="round"/>${dots}</svg>
+      <div class="kn-axis"><span>${esc(c.last14[0].day)}</span><span>${esc(c.last14[7].day)}</span><span>Today</span></div>`;
+  }
+
+  function courseForm(c) {
+    const swatches = S.snap.knowledge.palette.map((p) => `<button class="kn-swatch${(c ? colorOf(c) : S.snap.knowledge.palette[0]).toUpperCase() === p.toUpperCase() ? ' on' : ''}"
+        style="background:${p}" data-act="course.color" data-v="${p}" aria-label="Colour ${p}" aria-pressed="${c && colorOf(c).toUpperCase() === p.toUpperCase()}"></button>`).join('');
+    const statuses = ['Active', 'Paused', 'Done'].map((t) => `<option${c && c.status === t ? ' selected' : ''}>${t}</option>`).join('');
+    return `<div class="kn-form">
+      <label class="f wide"><span>Title</span>${editBox('cf-title', c ? c.title : '', 'maxlength="120" data-enter="course.save"')}</label>
+      <label class="f"><span>Short name</span>${editBox('cf-short', c ? c.shortName : '', 'maxlength="24" data-enter="course.save"')}</label>
+      <label class="f"><span>Monogram</span>${editBox('cf-mono', c ? c.monogram : '', 'maxlength="2" data-enter="course.save"')}</label>
+      ${c && (c.syllabus || []).length ? '<div class="f wide kn-derived">Lessons, the next lesson and the sections come from the syllabus below.</div>' : `
+      <label class="f"><span>Lessons done</span>${editBox('cf-done', c ? c.lessonsDone : 0, 'type="number" min="0" data-enter="course.save"')}</label>
+      <label class="f"><span>Lessons in all</span>${editBox('cf-total', c ? c.lessonsTotal : 0, 'type="number" min="0" data-enter="course.save"')}</label>
+      <label class="f wide"><span>Next lesson</span>${editBox('cf-next', c ? c.nextLesson : '', 'maxlength="120" data-enter="course.save"')}</label>
+      <label class="f wide"><span>Modules <em>Name:done/total; …</em></span>${editBox('cf-modules', c ? c.modulesText : '', 'maxlength="1000" placeholder="Basics:0/6; Indexes:0/4" data-enter="course.save"')}</label>`}
+      <label class="f"><span>Finish by <em>optional</em></span>${editBox('cf-target', c && c.targetDate ? c.targetDate : '', 'type="date"')}</label>
+      <label class="f"><span>Status</span><select class="field small" data-key="cf-status">${statuses}</select></label>
+      <div class="f wide"><span>Colour</span><div class="kn-swatches">${swatches}</div></div>
+      <div class="rd-formbtns"><button class="btn primary" data-act="course.save">Save</button><button class="btn" data-act="course.editoff">Cancel</button></div></div>`;
+  }
+
+  /** The syllabus: sections you can fold, each lesson ticked done, skipped or back to do. */
+  function syllabus(c) {
+    const secs = c.syllabus || [];
+    const importBox = `<div class="kn-import">
+        <textarea class="field" data-key="syl-text" rows="6" maxlength="20000" aria-label="Syllabus to add"
+          placeholder="# Section heading&#10;- Lesson&#10;- Lesson&#10;# Next section&#10;- [x] A lesson already done"></textarea>
+        <div class="rd-formbtns"><button class="btn small primary" data-act="syllabus.import" data-id="${esc(c.id)}">Add these lessons</button>
+          ${secs.length ? '<button class="btn small" data-act="syllabus.paste">Cancel</button>' : ''}</div></div>`;
+    if (!secs.length) {
+      return `<div class="kn-chart"><span class="lbl">Syllabus</span>
+        <div class="empty">No syllabus yet. Say “Chaathan, save the plan” in your learning chat once the plan is final, or paste one here: a line starting with # is a section, every other line is a lesson.</div>
+        ${importBox}</div>`;
+    }
+    const body = secs.map((sec, i) => {
+      const key = c.id + '|' + sec.name, finished = sec.done + sec.skipped === sec.lessons.length;
+      const open = key in S.secOpen ? S.secOpen[key] : !finished;
+      const rows = sec.lessons.map((l) => {
+        const done = l.state === 'done', skipped = l.state === 'skipped';
+        return `<li class="kn-les ${l.state}${l.isNext ? ' next' : ''}">
+          <button class="kn-lcheck" role="checkbox" aria-checked="${done}" data-act="lesson.state" data-id="${esc(l.id)}" data-v="${done ? 'todo' : 'done'}"
+            aria-label="${done ? 'Not done' : 'Done'}: ${esc(l.title)}" ${skipped ? 'disabled' : ''}>${ICON.tick}</button>
+          <span class="t" title="${esc(l.title)}">${esc(l.title)}</span>
+          ${l.isNext ? '<em class="kn-badge next">Next</em>' : done && l.doneOn ? `<small>${esc(l.doneOn)}</small>` : skipped ? '<small>skipped</small>' : ''}
+          <button class="btn small kn-skip" data-act="lesson.state" data-id="${esc(l.id)}" data-v="${skipped ? 'todo' : 'skipped'}"
+            aria-label="${skipped ? 'Bring back' : 'Skip'}: ${esc(l.title)}">${skipped ? 'Bring back' : 'Skip'}</button>
+          <button class="x" data-act="lesson.delete" data-id="${esc(l.id)}" aria-label="Remove lesson: ${esc(l.title)}">×</button></li>`;
+      }).join('');
+      const pct = sec.total ? clamp(sec.done / sec.total * 100, 0, 100) : 100;
+      return `<div class="kn-sec${open ? ' open' : ''}">
+        <button class="kn-sechead" data-act="sec.toggle" data-v="${esc(key)}" aria-expanded="${open}">
+          <span class="kn-caret" aria-hidden="true">›</span><b>${esc(sec.name)}</b>
+          <span class="kn-secbar"><span style="width:${pct}%"></span></span><span class="kn-seccount">${sec.done}/${sec.total}${sec.skipped ? ` · ${sec.skipped} skipped` : ''}</span></button>
+        ${open ? `<ul class="kn-lessons">${rows}
+          <li class="kn-ladd"><input class="field small" data-key="la-${i}" data-enter="lesson.add" data-course="${esc(c.id)}" data-section="${esc(sec.name)}"
+            maxlength="120" placeholder="Add a lesson to ${esc(sec.name)}, press Enter" aria-label="New lesson in ${esc(sec.name)}"></li></ul>` : ''}</div>`;
+    }).join('');
+    return `<div class="kn-chart"><span class="lbl">Syllabus <em>${c.lessonsDone} of ${c.lessonsTotal} lessons${c.skipped ? ` · ${c.skipped} skipped` : ''}</em>
+        <button class="btn small kn-lblbtn" data-act="syllabus.paste">${S.pasteOpen ? 'Close' : '+ Sections or lessons'}</button></span>
+      ${S.pasteOpen ? importBox : ''}<div class="kn-syllabus">${body}</div></div>`;
+  }
+
+  function coursePanel(s, entering) {
+    if (!S.courseId) return '';
+    const c = courseById(s, S.courseId);
+    if (!c) { S.courseId = null; return ''; }
+    const del = S.confirm === 'course-' + c.id;
+    const pills = DAYS_M.map((d) => {
+      const on = c.days.includes(d);
+      return `<button class="kn-pill${on ? ' on' : ''}" aria-pressed="${on}" data-act="course.day" data-id="${esc(c.id)}" data-v="${d}" aria-label="${DAY_NAME[d]}">${DAY_LETTER[d]}</button>`;
+    }).join('');
+    const toggle = (key, on, label) => `<button class="kn-switch${on ? ' on' : ''}" role="switch" aria-checked="${on}" data-act="course.flag" data-id="${esc(c.id)}" data-v="${key}"><i></i>${esc(label)}</button>`;
+    const recent = c.recent.map((r) => `<li><span class="kn-src ${esc(r.source.toLowerCase())}">${esc(r.source)}</span>
+        <div><b>${esc(r.date)}${r.time ? ' · ' + esc(r.time) : ''} · ${r.minutes} min${r.lessons ? ` · ${plural(r.lessons, 'lesson', 'lessons')}` : ''}${r.confidence ? ` · confidence ${r.confidence}/5` : ''}</b>
+          <span>${esc(r.takeaways || r.title)}</span></div>
+        ${r.pageId ? `<button class="btn small" data-act="notion.open" data-id="${esc(r.pageId)}" aria-label="Open this session in Notion">Notion ↗</button>` : ''}</li>`).join('');
+    const stat = (label, value) => `<div class="kn-stat"><span class="lbl">${label}</span><b>${value}</b></div>`;
+    return `<div class="ds-back${entering ? ' enter' : ''}" data-act="course.close"></div>
+      <section class="ds card kn-panel${entering ? ' enter' : ''}" style="${cvars(c)}" role="dialog" aria-modal="true" aria-label="${esc(c.title)}">
+        <header class="ds-head"><div class="kn-cover small"><b>${esc(c.monogram)}</b></div>
+          <div class="ds-title"><h2>${esc(c.title)}</h2>
+            <span>${c.lessonsDone} of ${c.lessonsTotal || '?'} lessons · ${c.percent}%${c.nextLesson ? ' · Next: ' + esc(c.nextLesson) : ''}</span></div>
+          ${(c.syllabus || []).length ? '' : `<div class="rd-step"><button class="round sm ghost" data-act="course.lessons" data-id="${esc(c.id)}" data-v="-1" aria-label="One lesson less">−</button>
+            <span>lesson</span><button class="round sm" data-act="course.lessons" data-id="${esc(c.id)}" data-v="1" aria-label="One lesson more">+</button></div>`}
+          <button class="btn small" data-act="course.edit">${S.courseEdit ? 'Close edit' : 'Edit'}</button>
+          <button class="btn icon" data-act="course.close" aria-label="Close" title="Close (Esc)">×</button></header>
+        ${S.courseEdit ? courseForm(c) : ''}
+        <div class="kn-stats4">${stat('Total time', `${hoursOf(c.totalMinutes)}<small> h</small>`)}${stat('Streak', `${c.streak}<small> days</small>`)}
+          ${stat('Today', `${c.minutesToday}<small> / ${c.minutes} min</small>`)}${stat('Finish by', esc(c.finishBy))}</div>
+        ${syllabus(c)}
+        <div class="kn-charts"><div class="kn-chart"><span class="lbl">Time by module</span><div class="kn-donutrow">${donut(c)}</div></div>
+          <div class="kn-chart"><span class="lbl">Minutes per day · 14 days <em>- - goal ${c.minutes} min</em></span>${lineChart(c)}</div></div>
+        <div class="kn-chart"><span class="lbl">Daily schedule <em>${esc(c.schedule)} at ${esc(c.time)} · ${c.minutes} min</em></span>
+          <div class="kn-sched">${pills}<label>Time <input class="field small" type="time" data-key="cs-time" data-change="course.time" data-id="${esc(c.id)}" value="${esc(c.time)}"></label>
+            <label>Minutes <input class="field small" type="number" min="5" max="600" step="5" data-key="cs-min" data-change="course.time" data-id="${esc(c.id)}" value="${c.minutes}" style="width:76px"></label></div>
+          <div class="kn-sched">${toggle('showInCalendar', c.showInCalendar, 'Show in calendar')}${toggle('remindBefore', c.remindBefore, 'Chaathan reminds me 10 min before')}</div></div>
+        <div class="kn-chart"><span class="lbl">Recent sessions <em>from the Notion Learning Log · say “Chaathan, log it” after a chat</em></span>
+          ${recent ? `<ul class="kn-recent">${recent}</ul>` : '<div class="empty">No sessions logged yet.</div>'}</div>
+        <div class="kn-panelfoot"><button class="btn${del ? ' danger' : ''}" data-act="course.delete" data-id="${esc(c.id)}">${del ? 'Click again to delete' : 'Delete course'}</button></div>
+      </section>`;
+  }
+
   // ---- one day, opened from the calendar or the heatmap ----------------------------------------
 
   const isoOf = (c) => `${c.getFullYear()}-${String(c.getMonth() + 1).padStart(2, '0')}-${String(c.getDate()).padStart(2, '0')}`;
@@ -527,7 +827,7 @@
 
   function top() {
     const s = S.snap, l = s.look;
-    const tabs = ['today', 'week', 'year'].map((t) =>
+    const tabs = TABS.map((t) =>
       `<button class="tab" role="tab" aria-selected="${S.tab === t}" data-act="tab" data-v="${t}">${cap(t)}</button>`).join('');
     let tools;
     if (S.edit) {
@@ -578,7 +878,7 @@
     const typing = key ? { key, value: a.value, start: a.selectionStart, end: a.selectionEnd } : null;
     // Every field changed by hand, not only the one with the cursor (forms have several).
     const kept = {};
-    document.querySelectorAll('input[data-key]').forEach((f) => { if (f.value !== f.defaultValue) kept[f.dataset.key] = f.value; });
+    document.querySelectorAll('input[data-key], textarea[data-key]').forEach((f) => { if (f.value !== f.defaultValue) kept[f.dataset.key] = f.value; });
     const scrolls = {};
     document.querySelectorAll('[data-scroll]').forEach((el) => { scrolls[el.dataset.scroll] = el.scrollTop; });
     const gridTop = $('grid').scrollTop;
@@ -591,6 +891,10 @@
     $('day').innerHTML = daySheet(S.snap.day, !hadDay); // it comes in once, not on every redraw
     document.body.classList.toggle('day-open', !!S.snap.day);
     if (S.snap.day && !hadDay) { const x = $('day').querySelector('[data-act="day.close"].btn'); if (x) x.focus(); }
+    const hadCourse = !!$('course').firstChild;
+    $('course').innerHTML = coursePanel(S.snap, !hadCourse);
+    document.body.classList.toggle('course-open', !!S.courseId);
+    if (S.courseId && !hadCourse) { const x = $('course').querySelector('[data-act="course.close"].btn'); if (x) x.focus(); }
     S.daySlide = null;
     // The water starts where it was and eases to its new level.
     document.querySelectorAll('.wv[data-to]').forEach((g) => {
@@ -601,7 +905,7 @@
     $('grid').scrollTop = gridTop;
     document.querySelectorAll('[data-scroll]').forEach((el) => { el.scrollTop = scrolls[el.dataset.scroll] || 0; });
     Object.entries(kept).forEach(([k, v]) => {
-      const f = k !== S.clearKey && document.querySelector(`input[data-key="${k}"]`);
+      const f = k !== S.clearKey && document.querySelector(`input[data-key="${k}"], textarea[data-key="${k}"]`);
       if (f) f.value = v;
     });
     const focusKey = S.focus || (typing && typing.key);
@@ -696,6 +1000,59 @@
       post(book ? 'book.edit' : 'book.add', book ? { id: book.id, ...details } : details);
       S.editing = null; S.confirm = null; render();
     },
+    'course.open': (d) => { S.courseId = d.id; S.courseEdit = false; S.confirm = null; render(); },
+    'course.close': () => { S.courseId = null; S.courseEdit = false; S.confirm = null; render(); },
+    'course.new': () => { S.tab = 'knowledge'; const f = document.querySelector('[data-key="course-new"]'); if (f) f.focus(); else { S.courseNew = true; render(); } },
+    'course.focus': (d) => {
+      const list = S.snap.knowledge.courses, at = list.findIndex((c) => c.id === S.focusId);
+      S.focusId = list[(at + Number(d.v) + list.length) % list.length].id; render();
+    },
+    'course.minutes': (d) => post('course.minutes', { id: d.id, delta: Number(d.v) }),
+    'course.lessons': (d) => post('course.lessons', { id: d.id, delta: Number(d.v) }),
+    'session.toggle': (d) => post('session.toggle', { id: d.id }),
+    'course.day': (d) => {
+      const c = courseById(S.snap, d.id); if (!c) return;
+      const v = Number(d.v), days = c.days.includes(v) ? c.days.filter((x) => x !== v) : [...c.days, v];
+      post('course.schedule', { id: d.id, days });
+    },
+    'course.flag': (d) => { const c = courseById(S.snap, d.id); if (c) post('course.schedule', { id: d.id, [d.v]: !c[d.v] }); },
+    'course.edit': () => { S.courseEdit = !S.courseEdit; S.cfColor = null; S.focus = S.courseEdit ? 'cf-title' : null; render(); },
+    'course.editoff': () => { S.courseEdit = false; render(); },
+    'course.color': (d) => {
+      S.cfColor = d.v;
+      document.querySelectorAll('.kn-swatch').forEach((b) => { const on = b.dataset.v === d.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    },
+    'course.save': () => {
+      const c = courseById(S.snap, S.courseId), title = val('cf-title').trim();
+      if (!c || !title) return;
+      const details = { id: c.id, title, shortName: val('cf-short'), monogram: val('cf-mono'), color: S.cfColor || c.color,
+        targetDate: val('cf-target'), status: val('cf-status') || c.status };
+      if (!(c.syllabus || []).length) Object.assign(details, { lessonsDone: Number(val('cf-done')) || 0, lessonsTotal: Number(val('cf-total')) || 0,
+        nextLesson: val('cf-next'), modules: val('cf-modules') });
+      post('course.save', details);
+      S.courseEdit = false; render();
+    },
+    'course.delete': (d) => {
+      if (S.confirm !== 'course-' + d.id) { S.confirm = 'course-' + d.id; render(); return; }
+      S.confirm = null; S.courseId = null;
+      post('course.delete', { id: d.id }); render();
+    },
+    'notion.open': (d) => post('notion.open', { id: d.id }),
+    'lesson.state': (d) => post('lesson.state', { id: d.id, state: d.v }),
+    'lesson.delete': (d) => post('lesson.delete', { id: d.id }),
+    'sec.toggle': (d) => {
+      const el = document.querySelector(`[data-act="sec.toggle"][data-v="${CSS.escape(d.v)}"]`);
+      S.secOpen[d.v] = !(el && el.getAttribute('aria-expanded') === 'true'); render();
+    },
+    'syllabus.paste': () => { S.pasteOpen = !S.pasteOpen; S.focus = S.pasteOpen ? 'syl-text' : null; render(); },
+    'syllabus.import': (d) => {
+      const text = val('syl-text');
+      if (!text.trim()) return;
+      post('syllabus.import', { courseId: d.id, text });
+      S.pasteOpen = false; S.clearKey = 'syl-text'; render();
+    },
+    'kn.day': (d) => { S.calDay = d.v; render(); },
+    'learning.calendar': () => post('learning.calendar', { on: !S.snap.knowledge.inCalendar }),
     area: (d) => post('area.set', { index: Number(d.i), score: Number(d.v) }),
     edit: (d) => { S.editing = d.v; S.focus = { 'goal-water': 'goal-water', 'goal-sleep': 'goal-sleep', 'goal-reading': 'goal-reading', 'book-new': 'bk-title', 'book-edit': 'bk-title' }[d.v] || (d.v.startsWith('habit-') ? 'habit-name' : null); render(); },
     cancel: () => { S.editing = null; S.confirm = null; render(); },
@@ -711,6 +1068,18 @@
     'habit.save': (el) => ACT['habit.save'](el.dataset),
     'area.rename': (el) => { post('area.rename', { index: Number(el.dataset.i), name: el.value }); S.editing = null; render(); },
     'book.save': () => ACT['book.save'](),
+    'course.save': () => ACT['course.save'](),
+    'lesson.add': (el) => {
+      if (!el.value.trim()) return;
+      post('lesson.add', { courseId: el.dataset.course, section: el.dataset.section, title: el.value });
+      S.focus = el.dataset.key; S.clearKey = el.dataset.key; el.value = '';
+    },
+    'course.add': (el) => {
+      const title = el.value.trim();
+      if (!title) return;
+      S.newCourse = { title, known: new Set(S.snap.knowledge.courses.map((c) => c.id)) }; // open it when it arrives
+      post('course.add', { title }); S.clearKey = el.dataset.key; el.value = '';
+    },
     'book.page': (el) => {
       if (el.value.trim() === '') return;
       post('book.page', { id: el.dataset.id, page: Number(el.value) });
@@ -750,7 +1119,7 @@
       ACT[el.dataset.act] && ACT[el.dataset.act](el.dataset);
       return;
     }
-    if (S.snap && S.snap.day && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(el.matches && el.matches('input, textarea, select'))) {
+    if (S.snap && S.snap.day && !S.courseId && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(el.matches && el.matches('input, textarea, select'))) {
       e.preventDefault();
       const to = e.key === 'ArrowLeft' ? S.snap.day.prev : S.snap.day.next;
       if (to) ACT.day({ v: to, dir: e.key === 'ArrowLeft' ? 'prev' : 'next' });
@@ -758,14 +1127,13 @@
     }
     if (e.key === 'Escape') {
       e.preventDefault();
-      if (S.snap && S.snap.day) ACT['day.close']();
+      if (S.courseId) { if (S.courseEdit) ACT['course.editoff'](); else ACT['course.close'](); } else if (S.snap && S.snap.day) ACT['day.close']();
       else if (S.editing) { S.editing = null; render(); } else if (S.edit) { S.edit = false; render(); } else post('close');
       return;
     }
     if (e.key === 'Tab' && e.ctrlKey) {
       e.preventDefault();
-      const tabs = ['today', 'week', 'year'];
-      ACT.tab({ v: tabs[(tabs.indexOf(S.tab) + (e.shiftKey ? 2 : 1)) % 3] });
+      ACT.tab({ v: TABS[(TABS.indexOf(S.tab) + (e.shiftKey ? TABS.length - 1 : 1)) % TABS.length] });
     }
   });
 
@@ -773,6 +1141,7 @@
     const el = e.target, what = el.dataset && el.dataset.change;
     if (what === 'theme') post('look.set', { theme: el.value });
     else if (what === 'sleep') post('sleep.set', { bed: val('bed'), wake: val('wake') });
+    else if (what === 'course.time') post('course.schedule', { id: el.dataset.id, time: val('cs-time'), minutes: Number(val('cs-min')) || undefined });
     else if (el.dataset && el.dataset.slider) post('look.set', { [el.dataset.slider]: Number(el.value) });
   });
 
@@ -851,6 +1220,10 @@
     if (!m || m.type !== 'snapshot' || !m.data) return;
     S.snap = m.data;
     S.weekOffset = m.data.week.offset;
+    if (S.newCourse && m.data.knowledge) {
+      const added = m.data.knowledge.courses.find((c) => !S.newCourse.known.has(c.id) && c.title === S.newCourse.title);
+      if (added) { S.courseId = added.id; S.courseEdit = false; S.newCourse = null; }
+    }
     $('loading').hidden = true;
     render();
   });

@@ -185,6 +185,9 @@ public sealed class DashboardWindow : Window
             case CommandEffect.Join when result.MeetingId is { } id:
                 _host.Join(id);
                 break;
+            case CommandEffect.OpenLink when result.Link is { } link:
+                _host.OpenLink(link);
+                break;
             case CommandEffect.ShowWeek:
                 _weekOffset = result.WeekOffset;
                 Send();

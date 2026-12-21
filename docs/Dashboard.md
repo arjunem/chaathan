@@ -1,6 +1,6 @@
 # Dashboard
 
-A full-screen planner that Chaathan opens on demand. It has three tabs (Today, Week and Year)
+A full-screen planner that Chaathan opens on demand. It has four tabs (Today, Week, Knowledge and Year)
 made of widgets you can show, hide, resize and rearrange. The look is a choice of themes, with
 Glass (frosted cards, with Shade and Colour sliders) as the default.
 
@@ -46,6 +46,12 @@ Year, six other themes and the widget edit mode.
 | | Habits (ticks and streaks) | 1×2, 2×1, 2×2 |
 | Week | Week calendar (Google meetings and habits that have a time) | 4×2, 3×2 |
 | | The week in numbers | 4×1, 2×2 |
+| Knowledge | Today's sessions (timeline with ✓) | 1×2, 2×2, 1×1 |
+| | Focus course (one at a time, ±10 min, 7-day bars) | 1×2, 2×2 |
+| | Courses (list, add a course) | 1×2, 2×2, 2×1 |
+| | Calendar with lessons (dots per course, day agenda) | 1×2, 2×2 |
+| | Progress tiles (ring and 7-day sparkline) | 2×1, 2×2, 4×1 |
+| | Study streak (5-week heatmap) | 2×1, 2×2 |
 | Year | Life areas (0–10 a week) | 2×2, 4×2 |
 | | Balance (radar) | 2×2, 1×2 |
 | | Year heatmap (goals met per day) | 4×1 |
@@ -153,3 +159,25 @@ These settings stay on each PC, in `settings.json` under `Dashboard`:
 - Syncing between devices: the data is ready for it, the transport isn't built.
 - Moving or creating Google Calendar events: the app has read-only access.
 - The reference's "brain dump" box and AI sorting.
+
+## Knowledge
+
+Learning courses, from the [Learning widgets spec](Learning-Widgets.md). A course has a lesson count,
+modules, a colour and a daily schedule (days, time, minutes). Click a course anywhere to open its
+panel: total time, streak, today, finish-by date, the **syllabus**, time by section, minutes per day
+over 14 days, the schedule (changes save at once), the sessions logged from AI chats, and **Edit** for
+everything else.
+
+- The syllabus is a checklist under section headings. Tick a lesson done, **Skip** it (it leaves the
+  total) or **Bring back** a skipped one; finished sections fold away. Add a lesson at the end of a section,
+  or paste a whole plan with **+ Sections or lessons** (`# Section` lines, then lessons; `[x]` for done).
+- With a syllabus, the progress, the next lesson and the sections come from the lessons.
+
+- A session is done when ✓ is ticked or the day's minutes reach the goal.
+- The Today calendar shows a dot per course on its days; the switch under the Knowledge calendar turns
+  that off (`Dashboard.LearningInCalendar`).
+- Chaathan walks in 10 minutes before each session of a course with **Chaathan reminds me** on, and
+  peeks in 15 minutes after it started if it still isn't done. **Yes** ticks the session; **next time**
+  comes back in 10 minutes. Pausing reminders pauses these too.
+- Courses, minutes and ticks are kept in `journal.json`. Courses and sessions sync with Notion: see
+  [Notion sync](Notion.md#learning-the-knowledge-tab) and the [prompt](Learning-Log-Prompt.md).

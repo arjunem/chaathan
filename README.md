@@ -21,13 +21,17 @@ whether you have had some water.
   "next time", "later", "venda", "pinne"), or "join" for a meeting. A character can add its own
   words in any language. It uses Windows' own offline speech recognizer, listens only
   while the bubble is waiting for you, and can be turned off with **Answer by voice**.
-- A full-screen dashboard with Today, Week and Year tabs: a month calendar and today's meetings,
+- A full-screen dashboard with Today, Week, Knowledge and Year tabs: a month calendar and today's meetings,
   water (each "yes" to the water reminder adds a glass), sleep, reading, a notes checklist,
   habits with streaks, a week calendar with the week in numbers, life-area scores with a radar,
   and a year heatmap of goals met. Widgets can be hidden, resized and rearranged, and it has
   seven themes, including a glass theme with shade and colour sliders. Open it by
   double-clicking the tray icon, from the tray menu, with **Ctrl+Alt+D**, or by saying
   "dashboard" while a bubble waits. See [the dashboard](docs/Dashboard.md).
+- **Knowledge**: learning courses with a syllabus checklist (sections and lessons you tick or skip),
+  a daily schedule, minutes, streaks, a study heatmap and a reminder 10 minutes before each session.
+  In a learning chat in Claude or ChatGPT, say **"Chaathan, save the plan"** to put the syllabus in
+  Notion, and **"Chaathan, log it"** after each session. See [the prompts](docs/Learning-Log-Prompt.md).
 - **Listen for "Chaathan dashboard"** (off by default) opens the dashboard by voice at any time.
   While it is on, the microphone stays open, listening only for that phrase.
 - Small, medium and large sizes, from the left or right edge of the screen.
