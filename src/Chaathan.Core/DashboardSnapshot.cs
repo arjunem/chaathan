@@ -70,7 +70,8 @@ public sealed record WeekView(int Offset, string Title, bool MeetingsKnown, IRea
 public sealed record AreaView(string Name, int Score, int Last);
 public sealed record HeatDay(string Date, int Shade);
 public sealed record YearView(int Year, IReadOnlyList<AreaView> Areas, IReadOnlyList<HeatDay> Heat, int AllGoalDays, int BestStreak);
-public sealed record LookView(string Theme, int Shade, int Hue, IReadOnlyList<string> Themes);
+public sealed record LookView(string Theme, int Shade, int Hue, IReadOnlyList<string> Themes,
+    IReadOnlyList<string>? Tabs = null, string ProfileName = "");
 public sealed record WidgetView(string Id, string Tab, string Label, string Size, IReadOnlyList<string> Sizes, bool Visible, int Order);
 
 /// <summary>What the dashboard page shows, built in one place so the page holds no data of its own.</summary>
@@ -137,7 +138,8 @@ public sealed partial record DashboardSnapshot(
             Meetings: BuildMeetings(input, today),
             Week: BuildWeek(input, today),
             Year: BuildYear(j, today),
-            Look: new LookView(input.Settings.Theme, input.Settings.Shade, input.Settings.Hue, WidgetCatalog.Themes),
+            Look: new LookView(input.Settings.Theme, input.Settings.Shade, input.Settings.Hue, WidgetCatalog.Themes,
+                WidgetCatalog.OrderTabs(input.Settings.TabOrder), WidgetCatalog.CleanName(input.Settings.ProfileName)),
             Widgets: [.. WidgetLayout.Normalize(input.Settings.Widgets).Select(p =>
             {
                 var kind = WidgetCatalog.Find(p.Id)!;

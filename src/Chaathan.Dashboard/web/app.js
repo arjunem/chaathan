@@ -31,6 +31,11 @@
     screen: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h5M8.5 14v4M17 9h5M19.5 6.5 22 9l-2.5 2.5"/></svg>',
   };
   const TABS = ['today', 'week', 'knowledge', 'year'];
+  // The tabs in the order dragged into; any the snapshot leaves out keep their usual place.
+  const tabs = () => {
+    const mine = ((S.snap && S.snap.look.tabs) || []).filter((t) => TABS.includes(t));
+    return mine.concat(TABS.filter((t) => !mine.includes(t)));
+  };
   const SIZE_NAMES = { '1x1': 'Small', '2x1': 'Wide', '1x2': 'Tall', '2x2': 'Large', '3x2': 'Big', '4x1': 'Strip', '4x2': 'Full' };
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -212,6 +217,11 @@
 
   // ---- widgets --------------------------------------------------------------------------------
 
+  function knowledgeLabel(k) {
+    if (!k || !k.courses.length) return 'Knowledge';
+    return k.scheduled ? `Knowledge · ${k.done} of ${k.scheduled} done today` : `Knowledge · ${k.courses.length} course${k.courses.length === 1 ? '' : 's'}`;
+  }
+
   const W = {
     hero(s) {
       const next = s.meetings.next;
@@ -222,6 +232,7 @@
         <div class="pills">
           ${next ? `<span class="pill">Next: ${esc(next.subject)} · ${esc(next.time)}${next.where ? ' on ' + esc(next.where) : ''}</span>` : ''}
           <span class="pill plain">${s.water.today} of ${s.water.goal} glasses</span>
+          <button class="pill go" data-act="tab" data-v="knowledge" aria-label="Open the Knowledge tab">${knowledgeLabel(s.knowledge)} →</button>
         </div></div>${ring(s.dayPercent, 'of the day gone', 170)}</section>`;
     },
 
@@ -827,8 +838,13 @@
 
   function top() {
     const s = S.snap, l = s.look;
-    const tabs = TABS.map((t) =>
-      `<button class="tab" role="tab" aria-selected="${S.tab === t}" data-act="tab" data-v="${t}">${cap(t)}</button>`).join('');
+    const tabList = tabs().map((t) =>
+      `<button class="tab" role="tab" aria-selected="${S.tab === t}" data-act="tab" data-v="${t}" draggable="true"
+        title="Drag to reorder">${cap(t)}</button>`).join('');
+    const name = l.profileName || '';
+    const welcome = S.editing === 'profile'
+      ? `<span class="welcome">Welcome, ${editBox('profile-name', name, 'maxlength="40" placeholder="Your name" data-enter="profile.set" aria-label="Your name; press Enter"')}</span>`
+      : `<button class="welcome" data-act="profile.edit" title="Change the name">Welcome${name ? `, <b>${esc(name)}</b>` : ''}</button>`;
     let tools;
     if (S.edit) {
       const hidden = s.widgets.filter((w) => w.tab === S.tab && !w.visible);
@@ -843,10 +859,10 @@
     }
     return `<div class="brand"><span class="dot"></span><span class="lbl">Chaathan’s planner</span>
         ${S.edit ? '<span class="hint">Drag to rearrange · − to hide · size to resize</span>' : ''}</div>
-      <nav class="tabs" role="tablist" aria-label="Pages">${tabs}</nav>
+      <nav class="tabs" role="tablist" aria-label="Pages">${tabList}</nav>
       <div class="tools">${tools}
         <button class="btn${S.edit ? ' primary' : ''}" data-act="editmode">${S.edit ? 'Done' : 'Edit widgets'}</button>
-        <span class="clock">${esc(s.clock)}</span>
+        <span class="who">${welcome}<span class="clock">${esc(s.clock)}</span></span>
         <div class="winbtns">
           ${S.win.screens > 1 ? `<button class="btn icon" data-act="win" data-v="screen" aria-label="Move to the next screen" title="Next screen">${ICON.screen}</button>` : ''}
           <button class="btn icon" data-act="win" data-v="min" aria-label="Minimise" title="Minimise">${ICON.min}</button>
@@ -952,6 +968,7 @@
   const val = (key) => { const el = document.querySelector(`[data-key="${key}"]`); return el ? el.value : ''; };
 
   const ACT = {
+    'profile.edit': () => { S.editing = 'profile'; S.focus = 'profile-name'; render(); },
     tab: (d) => { S.tab = d.v; S.editing = null; render(); if (S.tab === 'week') post('week.show', { offset: S.weekOffset }); },
     close: () => post('close'),
     day: (d) => { if (!d.v) return; S.daySlide = d.dir || null; post('day.show', { date: d.v }); },
@@ -1069,6 +1086,7 @@
     'area.rename': (el) => { post('area.rename', { index: Number(el.dataset.i), name: el.value }); S.editing = null; render(); },
     'book.save': () => ACT['book.save'](),
     'course.save': () => ACT['course.save'](),
+    'profile.set': (el) => { post('profile.set', { name: el.value }); S.editing = null; render(); },
     'lesson.add': (el) => {
       if (!el.value.trim()) return;
       post('lesson.add', { courseId: el.dataset.course, section: el.dataset.section, title: el.value });
@@ -1133,7 +1151,8 @@
     }
     if (e.key === 'Tab' && e.ctrlKey) {
       e.preventDefault();
-      ACT.tab({ v: TABS[(TABS.indexOf(S.tab) + (e.shiftKey ? TABS.length - 1 : 1)) % TABS.length] });
+      const list = tabs();
+      ACT.tab({ v: list[(list.indexOf(S.tab) + (e.shiftKey ? list.length - 1 : 1)) % list.length] });
     }
   });
 
@@ -1173,7 +1192,47 @@
 
   // ---- drag to rearrange ----------------------------------------------------------------------
 
+  // the tabs: drag one onto another to put it there
+  let dragTab = null;
+  const tabAt = (e) => e.target.closest && e.target.closest('.tabs .tab');
   document.addEventListener('dragstart', (e) => {
+    const t = tabAt(e);
+    if (!t) return;
+    dragTab = t.dataset.v;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', dragTab);
+    t.classList.add('dragging');
+  }, true);
+  document.addEventListener('dragover', (e) => {
+    const t = dragTab && tabAt(e);
+    if (!t) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    document.querySelectorAll('.tab.over').forEach((x) => x !== t && x.classList.remove('over'));
+    if (t.dataset.v !== dragTab) t.classList.add('over');
+  }, true);
+  document.addEventListener('drop', (e) => {
+    if (!dragTab) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const t = tabAt(e), from = dragTab;
+    dragTab = null;
+    if (!t || t.dataset.v === from) { render(); return; }
+    const list = tabs().filter((x) => x !== from);
+    const at = list.indexOf(t.dataset.v) + (tabs().indexOf(from) < tabs().indexOf(t.dataset.v) ? 1 : 0);
+    list.splice(at, 0, from);
+    S.snap.look.tabs = list;
+    render();
+    post('tabs.order', { tabs: list });
+  }, true);
+  document.addEventListener('dragend', () => {
+    if (!dragTab) return;
+    dragTab = null;
+    document.querySelectorAll('.tab.dragging, .tab.over').forEach((x) => x.classList.remove('dragging', 'over'));
+  }, true);
+
+  document.addEventListener('dragstart', (e) => {
+    if (dragTab) return;
     const slot = e.target.closest && e.target.closest('.slot');
     if (!S.edit || !slot) { e.preventDefault(); return; }
     S.dragId = slot.dataset.id;

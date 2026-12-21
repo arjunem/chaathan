@@ -120,6 +120,10 @@ public static class DashboardCommands
 
                 "layout.set" => LayoutSet(m, settings),
                 "look.set" => LookSet(m, settings),
+                "tabs.order" => TabsOrder(m, settings),
+                "profile.set" => Str(m, "name") is { } name
+                    ? Set(() => settings.ProfileName = WidgetCatalog.CleanName(name))
+                    : CommandResult.Nothing,
                 "meeting.join" => Str(m, "id") is { Length: > 0 and < 1024 } meeting ? new CommandResult(CommandEffect.Join, meeting) : CommandResult.Nothing,
                 "week.show" => new CommandResult(CommandEffect.ShowWeek, WeekOffset: Int(m, "offset", -52, 52) ?? 0),
                 "day.show" => DayShow(m, c),
@@ -293,6 +297,16 @@ public static class DashboardCommands
             });
         }
         settings.Widgets = WidgetLayout.Normalize(placements);
+        return new CommandResult(CommandEffect.Layout);
+    }
+
+    private static CommandResult TabsOrder(JsonElement m, DashboardSettings settings)
+    {
+        if (!m.TryGetProperty("tabs", out var list) || list.ValueKind != JsonValueKind.Array) return CommandResult.Nothing;
+        var tabs = WidgetCatalog.OrderTabs(list.EnumerateArray().Take(16)
+            .Select(t => t.ValueKind == JsonValueKind.String ? t.GetString() : null));
+        if (tabs.SequenceEqual(WidgetCatalog.OrderTabs(settings.TabOrder))) return CommandResult.Nothing;
+        settings.TabOrder = tabs;
         return new CommandResult(CommandEffect.Layout);
     }
 

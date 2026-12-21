@@ -4,6 +4,11 @@ A full-screen planner that Chaathan opens on demand. It has four tabs (Today, We
 made of widgets you can show, hide, resize and rearrange. The look is a choice of themes, with
 Glass (frosted cards, with Shade and Colour sliders) as the default.
 
+Drag a tab onto another to reorder them (Ctrl+Tab follows the new order). Next to the clock is
+"Welcome, <name>": click it to change the name (Enter saves, Esc cancels), or set `Dashboard` >
+`ProfileName` in settings.json. The Today hero has a **Knowledge** button that opens the Knowledge tab and
+shows how many of today's study sessions are done.
+
 Design mockup: the "Chaathan dashboard design" canvas (Claude artifact). It shows Today, Week,
 Year, six other themes and the widget edit mode.
 

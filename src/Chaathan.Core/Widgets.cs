@@ -23,6 +23,10 @@ public sealed class DashboardSettings
     /// <summary>Glass only: how far the background's colours are turned, 0-359 degrees.</summary>
     public int Hue { get; set; }
     public string Hotkey { get; set; } = DefaultHotkey;
+    /// <summary>The name in the dashboard's "Welcome, …"; empty shows just "Welcome".</summary>
+    public string ProfileName { get; set; } = "";
+    /// <summary>The tabs in the order chosen by dragging them; see <see cref="WidgetCatalog.OrderTabs"/>.</summary>
+    public List<string> TabOrder { get; set; } = [.. WidgetCatalog.Tabs];
     /// <summary>Dots for learning sessions on the Today tab's calendar.</summary>
     public bool LearningInCalendar { get; set; } = true;
     /// <summary>Keep the microphone open for "Chaathan dashboard". Off unless turned on.</summary>
@@ -55,6 +59,27 @@ public static class WidgetCatalog
 
     /// <summary>The tabs, in the order they are shown.</summary>
     public static readonly string[] Tabs = [Today, Week, Knowledge, Year];
+
+    public const int MaxProfileName = 40;
+
+    /// <summary>
+    /// Every tab once: the known ones from <paramref name="order"/> in its order, then any it left out
+    /// in their usual place. Unknown names and repeats are dropped.
+    /// </summary>
+    public static List<string> OrderTabs(IEnumerable<string?>? order)
+    {
+        var tabs = (order ?? []).Where(t => t is not null && Tabs.Contains(t)).Select(t => t!).Distinct().ToList();
+        tabs.AddRange(Tabs.Where(t => !tabs.Contains(t)));
+        return tabs;
+    }
+
+    /// <summary>A name to greet with: trimmed, one line, at most <see cref="MaxProfileName"/> characters.</summary>
+    public static string CleanName(string? name)
+    {
+        var clean = string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(w => new string(w.Where(ch => !char.IsControl(ch)).ToArray())).Where(w => w.Length > 0));
+        return clean.Length > MaxProfileName ? clean[..MaxProfileName].TrimEnd() : clean;
+    }
 
     public static readonly string[] Themes = ["glass", "ember", "ocean", "forest", "paper", "violet", "mono"];
 

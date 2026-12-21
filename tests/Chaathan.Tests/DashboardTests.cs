@@ -480,6 +480,37 @@ public sealed class DashboardTests
             Directory.Delete(dir, true);
         }
     }
+
+    // ---- tabs and the welcome name ----------------------------------------------------------
+
+    [Fact]
+    public void Tab_order_keeps_known_tabs_once_and_adds_the_missing_ones()
+    {
+        Assert.Equal(["year", "today", "week", "knowledge"], WidgetCatalog.OrderTabs(["year", "bogus", "today", "year", null]));
+        Assert.Equal(WidgetCatalog.Tabs, WidgetCatalog.OrderTabs(null));
+    }
+
+    [Fact]
+    public void Dragging_a_tab_saves_the_new_order_and_the_snapshot_shows_it()
+    {
+        var j = new Journal();
+        var s = new DashboardSettings();
+        Assert.Equal(CommandEffect.Layout, Send(j, s, new { type = "tabs.order", tabs = new[] { "knowledge", "today", "week", "year" } }).Effect);
+        Assert.Equal(["knowledge", "today", "week", "year"], s.TabOrder);
+        Assert.Equal(CommandEffect.None, Send(j, s, new { type = "tabs.order", tabs = new[] { "knowledge", "today", "week", "year" } }).Effect);
+        Assert.Equal(CommandEffect.None, Send(j, s, new { type = "tabs.order", tabs = "today" }).Effect);
+    }
+
+    [Fact]
+    public void The_profile_name_is_tidied_and_saved()
+    {
+        var s = new DashboardSettings();
+        Assert.Equal(CommandEffect.Layout, Send(new Journal(), s, new { type = "profile.set", name = "  Arjun \n Mukundan " }).Effect);
+        Assert.Equal("Arjun Mukundan", s.ProfileName);
+        Assert.Equal(WidgetCatalog.MaxProfileName, WidgetCatalog.CleanName(new string('a', 90)).Length);
+        Send(new Journal(), s, new { type = "profile.set", name = "" });
+        Assert.Equal("", s.ProfileName);
+    }
 }
 
 public sealed class WindowGeometryTests
