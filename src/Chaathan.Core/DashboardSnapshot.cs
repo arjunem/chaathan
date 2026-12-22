@@ -6,6 +6,12 @@ namespace Chaathan.Core;
 /// <param name="State">setup, signedOut, signingIn, loading, ready or problem.</param>
 public sealed record MeetingsInfo(string State, string? Message, string? Account, DateTime? UpdatedAt);
 
+/// <summary>The Notion sync, as the dashboard's sync button shows it.</summary>
+/// <param name="Connected">A token is kept: the button can sync.</param>
+/// <param name="Syncing">A sync is running now.</param>
+/// <param name="Status">The last result, as the tray menu says it.</param>
+public sealed record NotionView(bool Connected, bool Syncing, string Status);
+
 /// <summary>Everything a snapshot is built from.</summary>
 /// <param name="Upcoming">The meetings the app keeps (today and tomorrow).</param>
 /// <param name="WeekMeetings">The shown week's meetings; null when they couldn't be read.</param>
@@ -20,7 +26,8 @@ public sealed record DashboardInput(
     IReadOnlyList<Meeting>? WeekMeetings = null,
     IReadOnlyList<Meeting>? LastWeekMeetings = null,
     DateOnly? Day = null,
-    IReadOnlyList<Meeting>? DayMeetings = null);
+    IReadOnlyList<Meeting>? DayMeetings = null,
+    NotionView? Notion = null);
 
 /// <summary>One day opened from the calendar or the heatmap.</summary>
 /// <param name="When">"Today", "Yesterday", "3 days ago", "Tomorrow", "in 5 days".</param>
@@ -94,7 +101,8 @@ public sealed partial record DashboardSnapshot(
     IReadOnlyList<WidgetView> Widgets,
     string Hotkey,
     DayView? Day = null,
-    KnowledgeView? Knowledge = null)
+    KnowledgeView? Knowledge = null,
+    NotionView? Notion = null)
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -147,7 +155,8 @@ public sealed partial record DashboardSnapshot(
             })],
             Hotkey: input.Settings.Hotkey,
             Day: input.Day is { } day ? BuildDay(input, day, today) : null,
-            Knowledge: BuildKnowledge(j, now, input.Settings.LearningInCalendar));
+            Knowledge: BuildKnowledge(j, now, input.Settings.LearningInCalendar),
+            Notion: input.Notion);
     }
 
     /// <summary>"Good evening, Arjun." or, with no name, "Good evening."</summary>

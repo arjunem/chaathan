@@ -78,6 +78,9 @@ body[data-theme="glass"] {
 /* ---- page -------------------------------------------------------------------------------- */
 
 * { box-sizing: border-box; }
+/* Scrollbars in the theme's colours: a quiet thumb on no track, a little brighter under the pointer. */
+* { scrollbar-color: var(--field-border) transparent; }
+*:hover { scrollbar-color: color-mix(in srgb, var(--faint) 45%, transparent) transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 body { background: var(--bg); color: var(--ink); font: 14px/1.35 var(--font); user-select: none; }
 input, textarea { user-select: text; }
@@ -166,6 +169,12 @@ body.floating .app { padding: 0 18px 18px; }
 .btn:hover { filter: brightness(1.12); }
 .btn.small { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 14px; }
 .btn.icon { width: 36px; padding: 0; font-size: 18px; }
+.btn.sync { flex: none; }
+.btn.sync svg { display: block; }
+.btn.sync.busy { cursor: progress; opacity: 1; }
+.btn.sync.busy svg { animation: sync-turn 1s linear infinite; }
+@keyframes sync-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .btn.sync.busy svg { animation: none; opacity: .55; } }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
 .round { width: 44px; height: 44px; border-radius: 50%; border: none; cursor: pointer; font: 600 22px var(--font);
   background: linear-gradient(135deg, var(--accent-hi), var(--accent-2)); color: var(--accent-ink); }

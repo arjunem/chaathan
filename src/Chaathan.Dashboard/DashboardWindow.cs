@@ -188,6 +188,9 @@ public sealed class DashboardWindow : Window
             case CommandEffect.OpenLink when result.Link is { } link:
                 _host.OpenLink(link);
                 break;
+            case CommandEffect.SyncNotion:
+                _host.SyncNotion();
+                break;
             case CommandEffect.ShowWeek:
                 _weekOffset = result.WeekOffset;
                 Send();

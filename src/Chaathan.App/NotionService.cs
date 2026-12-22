@@ -97,7 +97,23 @@ internal sealed class NotionService : IDisposable
     }
 
     /// <summary>What the menu says: the last result, or what is needed.</summary>
-    public string Status { get; private set; } = "Not connected";
+    public string Status
+    {
+        get => _status;
+        private set
+        {
+            if (_status == value) return;
+            _status = value;
+            StatusChanged?.Invoke();
+        }
+    }
+    private string _status = "Not connected";
+
+    /// <summary>A sync is running now.</summary>
+    public bool Syncing => _running;
+
+    /// <summary>Raised on the UI thread when <see cref="Status"/> or <see cref="Syncing"/> changes, for the dashboard's button.</summary>
+    public event Action? StatusChanged;
 
     public bool Enabled => _settings.Enabled;
 
@@ -203,6 +219,7 @@ internal sealed class NotionService : IDisposable
         finally
         {
             _running = false;
+            StatusChanged?.Invoke(); // the button stops turning
             if (_again)
             {
                 _again = false;

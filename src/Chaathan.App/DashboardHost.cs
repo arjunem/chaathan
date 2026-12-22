@@ -36,6 +36,14 @@ internal sealed class DashboardHost : IDashboardHost
 
     public Journal Journal { get; }
 
+    /// <summary>The Notion sync's state for the page, set once the sync exists (it is made after this host).</summary>
+    public Func<NotionView>? NotionState { get; set; }
+
+    /// <summary>Starts a Notion sync, set with <see cref="NotionState"/>.</summary>
+    public Action? SyncNotionNow { get; set; }
+
+    public void SyncNotion() => SyncNotionNow?.Invoke();
+
     public event Action? Changed;
 
     public DashboardWindowPlace Place => _settings.Dashboard.Window;
@@ -66,7 +74,7 @@ internal sealed class DashboardHost : IDashboardHost
         DashboardSnapshot.Build(new DashboardInput(
             Journal, _settings.Dashboard, DateTime.Now, Info(), _meetings.Meetings,
             weekOffset, Week(weekOffset), Week(weekOffset - 1),
-            day, day is { } d ? Week(OffsetOf(d)) : null));
+            day, day is { } d ? Week(OffsetOf(d)) : null, NotionState?.Invoke()));
 
     public CommandResult Handle(string message)
     {

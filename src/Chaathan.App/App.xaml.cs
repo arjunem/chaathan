@@ -125,6 +125,9 @@ public partial class App : Application
             LoadJournal(), _meetings, JoinMeeting);
         _notion = new NotionService(SettingsStore.DefaultFolder, _settings.Notion, Save, _settings.DeviceId,
             _dashboardHost, Dispatcher, (title, text) => _tray?.ShowNotification(title, text));
+        _dashboardHost.NotionState = () => new NotionView(_notion.HasToken, _notion.Syncing, _notion.Status);
+        _dashboardHost.SyncNotionNow = () => _ = _notion.SyncAsync();
+        _notion.StatusChanged += _dashboardHost.Refresh;
         LoadCharacter(_settings.Character);
 
         _tray = new TaskbarIcon
