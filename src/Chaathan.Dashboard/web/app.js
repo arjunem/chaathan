@@ -841,10 +841,6 @@
     const tabList = tabs().map((t) =>
       `<button class="tab" role="tab" aria-selected="${S.tab === t}" data-act="tab" data-v="${t}" draggable="true"
         title="Drag to reorder">${cap(t)}</button>`).join('');
-    const name = l.profileName || '';
-    const welcome = S.editing === 'profile'
-      ? `<span class="welcome">Welcome, ${editBox('profile-name', name, 'maxlength="40" placeholder="Your name" data-enter="profile.set" aria-label="Your name; press Enter"')}</span>`
-      : `<button class="welcome" data-act="profile.edit" title="Change the name">Welcome${name ? `, <b>${esc(name)}</b>` : ''}</button>`;
     let tools;
     if (S.edit) {
       const hidden = s.widgets.filter((w) => w.tab === S.tab && !w.visible);
@@ -862,7 +858,7 @@
       <nav class="tabs" role="tablist" aria-label="Pages">${tabList}</nav>
       <div class="tools">${tools}
         <button class="btn${S.edit ? ' primary' : ''}" data-act="editmode">${S.edit ? 'Done' : 'Edit widgets'}</button>
-        <span class="who">${welcome}<span class="clock">${esc(s.clock)}</span></span>
+        <span class="who"><span class="clock">${esc(s.clock)}</span></span>
         <div class="winbtns">
           ${S.win.screens > 1 ? `<button class="btn icon" data-act="win" data-v="screen" aria-label="Move to the next screen" title="Next screen">${ICON.screen}</button>` : ''}
           <button class="btn icon" data-act="win" data-v="min" aria-label="Minimise" title="Minimise">${ICON.min}</button>
@@ -968,7 +964,6 @@
   const val = (key) => { const el = document.querySelector(`[data-key="${key}"]`); return el ? el.value : ''; };
 
   const ACT = {
-    'profile.edit': () => { S.editing = 'profile'; S.focus = 'profile-name'; render(); },
     tab: (d) => { S.tab = d.v; S.editing = null; render(); if (S.tab === 'week') post('week.show', { offset: S.weekOffset }); },
     close: () => post('close'),
     day: (d) => { if (!d.v) return; S.daySlide = d.dir || null; post('day.show', { date: d.v }); },
@@ -1086,7 +1081,6 @@
     'area.rename': (el) => { post('area.rename', { index: Number(el.dataset.i), name: el.value }); S.editing = null; render(); },
     'book.save': () => ACT['book.save'](),
     'course.save': () => ACT['course.save'](),
-    'profile.set': (el) => { post('profile.set', { name: el.value }); S.editing = null; render(); },
     'lesson.add': (el) => {
       if (!el.value.trim()) return;
       post('lesson.add', { courseId: el.dataset.course, section: el.dataset.section, title: el.value });

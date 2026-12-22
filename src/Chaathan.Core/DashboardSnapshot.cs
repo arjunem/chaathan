@@ -124,7 +124,7 @@ public sealed partial record DashboardSnapshot(
         return new DashboardSnapshot(
             Today: today.ToString("yyyy-MM-dd", Inv),
             Clock: now.ToString("HH:mm", Inv),
-            Greeting: now.Hour switch { < 5 => "Good night.", < 12 => "Good morning.", < 17 => "Good afternoon.", _ => "Good evening." },
+            Greeting: Greet(now, WidgetCatalog.CleanName(input.Settings.ProfileName)),
             LongDate: now.ToString("dddd, MMMM d, yyyy", Inv),
             MonthDay: now.ToString("MMM d", Inv).ToUpperInvariant(),
             DayPercent: dayPercent,
@@ -148,6 +148,13 @@ public sealed partial record DashboardSnapshot(
             Hotkey: input.Settings.Hotkey,
             Day: input.Day is { } day ? BuildDay(input, day, today) : null,
             Knowledge: BuildKnowledge(j, now, input.Settings.LearningInCalendar));
+    }
+
+    /// <summary>"Good evening, Arjun." or, with no name, "Good evening."</summary>
+    public static string Greet(DateTime now, string name)
+    {
+        var part = now.Hour switch { < 5 => "Good night", < 12 => "Good morning", < 17 => "Good afternoon", _ => "Good evening" };
+        return name.Length == 0 ? part + "." : $"{part}, {name}.";
     }
 
     private static DayView BuildDay(DashboardInput input, DateOnly day, DateOnly today)

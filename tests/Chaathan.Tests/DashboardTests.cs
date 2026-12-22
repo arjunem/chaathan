@@ -511,6 +511,13 @@ public sealed class DashboardTests
         Send(new Journal(), s, new { type = "profile.set", name = "" });
         Assert.Equal("", s.ProfileName);
     }
+
+    [Fact]
+    public void The_greeting_uses_the_name_when_there_is_one()
+    {
+        Assert.Equal("Good evening, Arjun Mukundan.", DashboardSnapshot.Greet(new DateTime(2026, 12, 21, 19, 0, 0), "Arjun Mukundan"));
+        Assert.Equal("Good morning.", DashboardSnapshot.Greet(new DateTime(2026, 12, 21, 8, 0, 0), ""));
+    }
 }
 
 public sealed class WindowGeometryTests

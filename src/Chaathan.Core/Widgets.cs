@@ -23,7 +23,8 @@ public sealed class DashboardSettings
     /// <summary>Glass only: how far the background's colours are turned, 0-359 degrees.</summary>
     public int Hue { get; set; }
     public string Hotkey { get; set; } = DefaultHotkey;
-    /// <summary>The name in the dashboard's "Welcome, …"; empty shows just "Welcome".</summary>
+    /// <summary>The name in the Today card's "Good evening, …"; empty leaves the greeting without a name.
+    /// Set from the tray menu's "Your name...".</summary>
     public string ProfileName { get; set; } = "";
     /// <summary>The tabs in the order chosen by dragging them; see <see cref="WidgetCatalog.OrderTabs"/>.</summary>
     public List<string> TabOrder { get; set; } = [.. WidgetCatalog.Tabs];

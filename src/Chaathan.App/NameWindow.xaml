@@ -1,0 +1,18 @@
+<Window x:Class="Chaathan.App.NameWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Your name" Icon="pack://application:,,,/Assets/chaathan.ico"
+        Width="340" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI" FontSize="12"
+        Background="{DynamicResource BubbleFill}" TextElement.Foreground="{DynamicResource Ink}">
+    <StackPanel Margin="14,12">
+        <TextBlock Text="The dashboard greets you with it, as in &quot;Good evening, Arjun.&quot; Leave it empty for no name."
+                   TextWrapping="Wrap" Margin="0,0,0,8" />
+        <TextBox x:Name="NameBox" MaxLength="40" Padding="4,3" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Style="{StaticResource BubbleButton}" FontSize="12" Content="Save" IsDefault="True" Click="OnSaveClick" />
+            <Button Style="{StaticResource BubbleButton}" FontSize="12" Content="Cancel" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

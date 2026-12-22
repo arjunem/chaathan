@@ -530,6 +530,16 @@ public partial class App : Application
         _dashboard.Activate();
     }
 
+    /// <summary>Asks for the name the dashboard greets with, and redraws an open dashboard.</summary>
+    private void AskName()
+    {
+        var window = new NameWindow(_settings.Dashboard.ProfileName);
+        if (window.ShowDialog() != true || window.ChosenName == _settings.Dashboard.ProfileName) return;
+        _settings.Dashboard.ProfileName = window.ChosenName;
+        Save();
+        _dashboardHost.Refresh();
+    }
+
     private void SetWakeListening(bool on)
     {
         if (on)
@@ -656,6 +666,7 @@ public partial class App : Application
         _dashboardItem.FontWeight = FontWeights.SemiBold;
         menu.Items.Add(_dashboardItem);
         menu.Items.Add(Item("Call Chaathan now", ShowWaterPreview));
+        menu.Items.Add(Item("Your name...", AskName));
 
         _wakeItem = new MenuItem { Header = "Listen for \"Chaathan dashboard\"", IsCheckable = true,
             ToolTip = "Keeps the microphone open (offline) for these two words. Off unless you turn it on." };
