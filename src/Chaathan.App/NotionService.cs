@@ -55,8 +55,12 @@ internal sealed class NotionService : IDisposable
     /// <summary>A burst of actions (typing a few notes, ticking a few boxes) is one sync, this long after the last.</summary>
     private static readonly TimeSpan AfterChange = TimeSpan.FromSeconds(3);
     /// <summary>How often Notion is read for edits made there.</summary>
-    private static readonly TimeSpan Every = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan Every = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan AtStart = TimeSpan.FromSeconds(10);
+    /// <summary>One connection pool for every sync, so a sync a minute reuses the open TLS
+    /// connection instead of making (and leaving in TIME_WAIT) a new one each time. Each sync still
+    /// gets its own HttpClient, as NotionClient sets the token on the client's headers.</summary>
+    private static readonly SocketsHttpHandler Connections = new() { PooledConnectionLifetime = TimeSpan.FromMinutes(10) };
 
     private readonly NotionSettings _settings;
     private readonly Action _saveSettings;
@@ -142,7 +146,7 @@ internal sealed class NotionService : IDisposable
         }
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            using var http = new HttpClient(Connections, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(30) };
             var name = await new NotionClient(http, token).WhoAmIAsync();
             _tokens.Save(token);
             try { Clipboard.Clear(); } catch (System.Runtime.InteropServices.ExternalException) { /* busy: leave it */ }
@@ -180,7 +184,7 @@ internal sealed class NotionService : IDisposable
         Status = "Syncing...";
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+            using var http = new HttpClient(Connections, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(60) };
             var sync = new NotionSync(new NotionClient(http, token), _state, _deviceId, Environment.MachineName);
             var today = DateOnly.FromDateTime(DateTime.Now);
             var report = await Task.Run(() => sync.SyncAsync(_host.Journal,
@@ -188,7 +192,7 @@ internal sealed class NotionService : IDisposable
             _stateStore.Save(_state);
             Status = $"Synced {DateTime.Now:HH:mm}: {report}";
             if (report.Pulled > 0) _host.Refresh();
-            App.Log("Notion sync: " + report);
+            if (report.Pulled + report.Pushed + report.Days > 0) App.Log("Notion sync: " + report); // "Up to date" every minute is noise
         }
         catch (Exception ex) when (ex is NotionException or HttpRequestException or TaskCanceledException or IOException)
         {

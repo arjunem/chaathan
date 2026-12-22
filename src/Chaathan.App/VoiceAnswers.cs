@@ -19,7 +19,7 @@ public sealed class VoiceAnswers : IDisposable
     private readonly Dispatcher _dispatcher;
     private SpeechRecognitionEngine? _engine;
     private bool _unavailable;
-    private bool _listening;
+    private bool _named; // the recognizer is logged once, not every time it is loaded
     private IReadOnlyDictionary<string, ReminderOutcome> _phrases = new Dictionary<string, ReminderOutcome>();
     private Action<ReminderOutcome>? _heard;
 
@@ -43,7 +43,6 @@ public sealed class VoiceAnswers : IDisposable
             _phrases = phrases;
             _heard = heard;
             engine.RecognizeAsync(RecognizeMode.Multiple);
-            _listening = true;
             return true;
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException)
@@ -55,27 +54,26 @@ public sealed class VoiceAnswers : IDisposable
         }
     }
 
+    /// <summary>Stops listening and unloads the recognizer: it holds tens of MB and the
+    /// microphone, and bubbles are half an hour or more apart, so the next one loads it again.</summary>
     public void Stop()
     {
         _heard = null;
-        if (!_listening || _engine is null) return;
-        _listening = false;
+        if (_engine is not { } engine) return;
+        _engine = null;
+        engine.SpeechRecognized -= OnRecognized;
         try
         {
-            _engine.RecognizeAsyncCancel();
+            engine.RecognizeAsyncCancel();
         }
         catch (InvalidOperationException)
         {
             // already stopped
         }
+        engine.Dispose();
     }
 
-    public void Dispose()
-    {
-        Stop();
-        _engine?.Dispose();
-        _engine = null;
-    }
+    public void Dispose() => Stop();
 
     private SpeechRecognitionEngine? EnsureEngine()
     {
@@ -91,7 +89,8 @@ public sealed class VoiceAnswers : IDisposable
             }
             _engine = new SpeechRecognitionEngine(info);
             _engine.SpeechRecognized += OnRecognized;
-            App.Log($"Voice answers: using the {info.Culture.Name} recognizer.");
+            if (!_named) App.Log($"Voice answers: using the {info.Culture.Name} recognizer.");
+            _named = true;
             return _engine;
         }
         catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException

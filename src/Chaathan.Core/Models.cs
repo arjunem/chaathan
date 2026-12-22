@@ -125,6 +125,11 @@ public sealed class AppSettings
     public bool StartWithWindows { get; set; }
     public bool HasGreeted { get; set; }
     public AppTheme Theme { get; set; } = AppTheme.Light;
+    /// <summary>Draw Chaathan's own windows with the graphics card. Off: they are drawn by the
+    /// CPU, which for a few small windows is cheap, and the graphics drivers (often 100 MB or
+    /// more, two sets on a laptop with two GPUs) are never loaded into the tray app. The
+    /// dashboard page is drawn by Edge in its own processes either way.</summary>
+    public bool GpuRendering { get; set; }
     /// <summary>The vitals widget: showing, shrunk, what its top list ranks by, and where it
     /// was dragged to (its bottom-right corner; null until it has been moved).</summary>
     public bool ShowVitals { get; set; }

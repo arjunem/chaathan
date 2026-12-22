@@ -25,7 +25,7 @@ The app finds the databases on the page by title: **Chaathan Notes**, **Chaathan
   note follows; a note ticked, edited or deleted in the app changes its checkbox. Other blocks on the page are left alone.
 - **Books** are rows with an `Item ID` (the journal item's id) and a `Device`.
 - Sync runs 10 s after start, 3 s after any change made in the app (notes, reading, books, water, sleep, habits;
-  a burst is one sync), every minute (to pick up edits made in Notion), and on **Sync now**.
+  a burst is one sync), every 5 minutes (to pick up edits made in Notion), and on **Sync now**.
 - Newest change wins, the same rule as `Journal.Merge`. Notion stores edit times to the minute, so a row
   counts as "edited elsewhere" when its time differs from the one seen after our own last write.
 - A book row or a to-do typed by hand in Notion is adopted as a new item.

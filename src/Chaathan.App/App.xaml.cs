@@ -93,6 +93,8 @@ public partial class App : Application
         _store = new SettingsStore(SettingsStore.DefaultFolder);
         _settings = _store.Load();
         _settings.EnsureWater();
+        // Before the first window: once WPF has made a graphics device, the drivers stay loaded.
+        if (!_settings.GpuRendering) System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         _settings.StartWithWindows = StartupRegistration.IsEnabled();
         _engine = new ReminderEngine(_settings.Reminders);
         ApplyTheme(Resources, _settings.Theme);
@@ -932,13 +934,18 @@ public partial class App : Application
         e.Handled = true; // keep the tray app alive; details are in log.txt
     }
 
+    /// <summary>Past this, log.txt becomes log.old.txt (replacing the one before) and starts again.</summary>
+    private const long LogLimit = 512 * 1024;
+
     internal static void Log(string line)
     {
         try
         {
             Directory.CreateDirectory(SettingsStore.DefaultFolder);
-            File.AppendAllText(Path.Combine(SettingsStore.DefaultFolder, "log.txt"),
-                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {line}{Environment.NewLine}");
+            var path = Path.Combine(SettingsStore.DefaultFolder, "log.txt");
+            if (new FileInfo(path) is { Exists: true, Length: > LogLimit })
+                File.Move(path, Path.Combine(SettingsStore.DefaultFolder, "log.old.txt"), overwrite: true);
+            File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {line}{Environment.NewLine}");
         }
         catch
         {

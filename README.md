@@ -58,8 +58,9 @@ cd chaathan
 pwsh scripts/make-installer.ps1
 ```
 
-Run `releases\Chaathan-win-Setup.exe`. It installs for the current user, needs no admin rights,
-and includes .NET, so it also runs on a PC that doesn't have it. The installer is not
+Run `releases\Chaathan-win-Setup.exe`. It installs for the current user. The app uses the shared
+.NET 10 Desktop Runtime rather than carrying its own copy (about 5 MB installed instead of ~137 MB):
+on a PC without it, Setup downloads and installs it first, which may ask for admin rights once. The installer is not
 code-signed: if Windows SmartScreen warns, choose **More info**, then **Run anyway**.
 
 To try it without installing:

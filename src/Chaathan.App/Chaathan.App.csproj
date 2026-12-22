@@ -9,9 +9,14 @@
     <RootNamespace>Chaathan.App</RootNamespace>
     <AssemblyName>Chaathan</AssemblyName>
     <ApplicationIcon>Assets\chaathan.ico</ApplicationIcon>
-    <Version>0.13.5</Version>
+    <Version>0.14.0</Version>
     <!-- Our own Main, so Velopack runs before WPF starts. -->
     <StartupObject>Chaathan.App.Program</StartupObject>
+    <!-- The app is in English: leave out the 13 translations of WPF's and the packages' own
+         messages, about 9 MB of the install. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- No IntelliSense .xml files from the packages in the install. -->
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
   </PropertyGroup>
 
   <ItemGroup>

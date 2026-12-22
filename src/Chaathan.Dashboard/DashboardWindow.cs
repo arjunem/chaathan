@@ -368,6 +368,7 @@ public sealed class DashboardWindow : Window
     /// <summary>Snapping to a screen's top edge (or Win+Up) fills that screen, the dashboard's own way.</summary>
     private void OnStateChanged(object? sender, EventArgs e)
     {
+        Idle(WindowState == WindowState.Minimized);
         if (WindowState != WindowState.Maximized) return;
         Dispatcher.BeginInvoke(() =>
         {
@@ -378,6 +379,30 @@ public sealed class DashboardWindow : Window
             Fill(screens[WindowGeometry.ScreenOf(screens, Current())]);
             SaveMode();
         });
+    }
+
+    /// <summary>Minimised, nobody sees the page: stop redrawing it every 20 seconds and let Edge
+    /// trim its memory. Back on screen it catches up at once.</summary>
+    private void Idle(bool idle)
+    {
+        if (_web?.CoreWebView2 is { } core)
+        {
+            try
+            {
+                core.MemoryUsageTargetLevel = idle ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or COMException)
+            {
+                // an older WebView2 runtime: it just keeps its memory
+            }
+        }
+        if (!_ready) return;
+        if (idle) _clock.Stop();
+        else if (!_clock.IsEnabled)
+        {
+            _clock.Start();
+            Send();
+        }
     }
 
     /// <summary>A monitor was added, removed or changed: stay on a screen that is still there.</summary>
