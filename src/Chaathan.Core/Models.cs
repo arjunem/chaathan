@@ -122,6 +122,10 @@ public sealed class AppSettings
     /// <summary>Answer by saying "yes", "next time" or "join" while the bubble waits.
     /// Offline: the microphone is open only while he is waiting for an answer.</summary>
     public bool VoiceAnswers { get; set; } = true;
+    /// <summary>Wait while a call app (Teams, Meet in a browser, Zoom...) has the microphone.</summary>
+    public bool QuietDuringCalls { get; set; } = true;
+    /// <summary>Leave him out of screen sharing, screenshots and recordings. Turn off to record him.</summary>
+    public bool HideFromScreenShare { get; set; } = true;
     public bool StartWithWindows { get; set; }
     public bool HasGreeted { get; set; }
     public AppTheme Theme { get; set; } = AppTheme.Light;

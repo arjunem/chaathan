@@ -21,14 +21,16 @@ public enum BubbleKind
 }
 
 /// <summary>What to say and how to arrive. Reminder is null for greetings and previews;
-/// Meeting is set for meeting reminders.</summary>
+/// Meeting is set for meeting reminders. Requested is set when you called him yourself, so he
+/// comes even during a call.</summary>
 public sealed record Appearance(
     string Message,
     Mood Mood,
     Pose Pose,
     BubbleKind Kind,
     ReminderDefinition? Reminder = null,
-    Meeting? Meeting = null)
+    Meeting? Meeting = null,
+    bool Requested = false)
 {
     public bool AsksToDrink => Kind == BubbleKind.Drink;
 }
@@ -84,7 +86,32 @@ public partial class CompanionWindow : Window
         CharacterHost.RenderTransform = new TransformGroup { Children = { _squash, _bob } };
         CharacterBox.RenderTransform = _facing;
         _blinkTimer.Tick += OnBlinkTimer;
-        SourceInitialized += (_, _) => Native.MakeToolWindowThatNeverStealsFocus(this);
+        SourceInitialized += (_, _) =>
+        {
+            Native.MakeToolWindowThatNeverStealsFocus(this);
+            ApplyCaptureSetting();
+        };
+    }
+
+    private bool _hiddenFromCapture;
+
+    /// <summary>Leaves him out of screen sharing, screenshots and recordings: the people on a
+    /// call never see him, even if he comes while you share.</summary>
+    public bool HiddenFromCapture
+    {
+        get => _hiddenFromCapture;
+        set
+        {
+            _hiddenFromCapture = value;
+            ApplyCaptureSetting();
+        }
+    }
+
+    private void ApplyCaptureSetting()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle != 0 && !Native.ExcludeFromCapture(handle, _hiddenFromCapture))
+            App.Log("Could not change whether he shows in screen sharing.");
     }
 
     public bool IsPresenting { get; private set; }
@@ -722,6 +749,16 @@ public partial class CompanionWindow : Window
 
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
         private static extern nint SetWindowLongPtr(nint hWnd, int index, nint value);
+
+        private const uint WdaNone = 0;
+        private const uint WdaExcludeFromCapture = 0x11; // Windows 10 2004 and later
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetWindowDisplayAffinity(nint hWnd, uint affinity);
+
+        /// <summary>Screen sharing, screenshots and recordings leave the window out; you still see it.</summary>
+        public static bool ExcludeFromCapture(nint hWnd, bool exclude) =>
+            SetWindowDisplayAffinity(hWnd, exclude ? WdaExcludeFromCapture : WdaNone);
 
         private const uint MonitorDefaultToNearest = 2;
 

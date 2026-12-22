@@ -53,6 +53,13 @@ code-signed, so Windows SmartScreen may warn: **More info**, then **Run anyway**
 - **Theme** draws the speech bubble and the vitals widget Light or Dark.
 - **Sound** turns the sound effects and recordings on or off.
 - **Answer by voice** lets you answer the bubble by speaking (see "Answering by voice" below).
+- **Wait while I'm on a call** (on by default): while a call app (Teams, a browser for Google
+  Meet, Zoom, Slack, Webex, Discord...) has an open microphone stream, reminders wait and come
+  once it closes, one of each. Meeting reminders come as a Windows notification instead. It asks
+  Windows' audio mixer which apps are recording; it never hears what is said. **Call Chaathan
+  now** still comes during a call.
+- **Hide me from screen sharing** (on by default) leaves the companion window out of screen
+  sharing, screenshots and recordings. You still see him. Turn it off to record him.
 - **Character** switches character. **Open my characters folder** is where you drop your own.
 - **Start with Windows** uses the per-user Run key, so no admin is needed.
 - **Open settings folder** opens `%AppData%\Chaathan` (`settings.json`, `log.txt`).

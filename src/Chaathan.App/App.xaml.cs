@@ -76,6 +76,10 @@ public partial class App : Application
     private MenuItem _meetingAccountItem = null!;
     private MenuItem _dashboardItem = null!;
     private MenuItem _wakeItem = null!;
+    private MenuItem _callsItem = null!;
+    private MenuItem _captureItem = null!;
+    /// <summary>The call app you are on ("Teams"...), or null. Checked on each tick.</summary>
+    private string? _onCall;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -109,7 +113,12 @@ public partial class App : Application
 
         if (_settings.EnsureDeviceId()) Save();
 
-        _companion = new CompanionWindow { SoundOn = _settings.Sound, VoiceOn = _settings.VoiceAnswers };
+        _companion = new CompanionWindow
+        {
+            SoundOn = _settings.Sound,
+            VoiceOn = _settings.VoiceAnswers,
+            HiddenFromCapture = _settings.HideFromScreenShare,
+        };
         _companion.DashboardRequested += ShowDashboard;
         _meetings = new MeetingsService(_settings.Meetings, Save);
         _dashboardHost = new DashboardHost(_settings, Save, _journalStore = new JournalStore(SettingsStore.DefaultFolder),
@@ -182,6 +191,7 @@ public partial class App : Application
 
     private void CheckReminders()
     {
+        CheckCall();
         foreach (var r in _engine.CollectDue())
             Enqueue(new Appearance(r.PickMessage(_random), r.Mood, r.Pose, BubbleKind.Drink, r));
         CheckSessions();
@@ -209,7 +219,18 @@ public partial class App : Application
     {
         var water = _settings.EnsureWater();
         // A preview isn't tied to the schedule, so the answer doesn't change anything.
-        Enqueue(new Appearance(water.PickMessage(_random), water.Mood, water.Pose, BubbleKind.Drink));
+        // You asked for him, so he comes even during a call.
+        Enqueue(new Appearance(water.PickMessage(_random), water.Mood, water.Pose, BubbleKind.Drink, Requested: true));
+    }
+
+    /// <summary>Looks whether a call app (Teams, Meet in a browser, Zoom...) has the microphone.</summary>
+    private bool CheckCall()
+    {
+        var app = _settings.QuietDuringCalls ? Calls.Find(MicrophoneUsers.Read()) : null;
+        if (app != _onCall)
+            Log(app is null ? "Call over: reminders can come again." : $"On a call ({app}): reminders wait.");
+        _onCall = app;
+        return app is not null;
     }
 
     private void Enqueue(Appearance appearance)
@@ -231,7 +252,23 @@ public partial class App : Application
         {
             while (_queue.Count > 0)
             {
-                var a = _queue.Dequeue();
+                // During a call he waits in the wings, and comes once it is over. One water
+                // reminder waits, not one per interval: Enqueue leaves out repeats. Only one you
+                // asked for comes now, ahead of the ones waiting.
+                Appearance a;
+                if (CheckCall())
+                {
+                    if (!_queue.Any(q => q.Requested))
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(5));
+                        continue;
+                    }
+                    a = TakeRequested();
+                }
+                else
+                {
+                    a = _queue.Dequeue();
+                }
                 // A meeting reminder that waited in the queue until the meeting was over.
                 if (a.Meeting is { } over && DateTime.Now >= over.End)
                     continue;
@@ -265,6 +302,17 @@ public partial class App : Application
         {
             _draining = false;
         }
+    }
+
+    /// <summary>Takes the first appearance you asked for out of the queue; the rest keep their order.</summary>
+    private Appearance TakeRequested()
+    {
+        var all = _queue.ToList();
+        var asked = all.First(q => q.Requested);
+        all.Remove(asked);
+        _queue.Clear();
+        foreach (var rest in all) _queue.Enqueue(rest);
+        return asked;
     }
 
     // ---- bluetooth ---------------------------------------------------------------------
@@ -348,10 +396,12 @@ public partial class App : Application
             : $"{m.Subject} is starting now{via}!";
         Log($"Meeting alert: {alert.Kind}"); // the title stays out of the log
 
-        // The notification comes even while paused; the walk-in doesn't.
-        if (_settings.Meetings.Toast)
+        // The notification comes even while paused; the walk-in doesn't. On a call he can't
+        // walk in (he would only come after it, too late), so the notification comes instead.
+        var onCall = _onCall is not null;
+        if (_settings.Meetings.Toast || onCall)
             _tray?.ShowNotification("Chaathan: meeting", message);
-        if (!_engine.IsPaused)
+        if (!_engine.IsPaused && !onCall)
             Enqueue(new Appearance(message, Mood.Surprised,
                 alert.Kind == MeetingAlertKind.Soon ? Pose.Walk : Pose.Run, BubbleKind.Meeting, Meeting: m));
     }
@@ -821,6 +871,25 @@ public partial class App : Application
         menu.Items.Add(_voiceItem);
         menu.Items.Add(_wakeItem);
 
+        _callsItem = new MenuItem { Header = "Wait while I'm on a call", IsCheckable = true,
+            ToolTip = "Teams, Google Meet, Zoom and the like: he waits while one of them has the microphone." };
+        _callsItem.Click += (_, _) =>
+        {
+            _settings.QuietDuringCalls = _callsItem.IsChecked;
+            CheckCall();
+            Save();
+        };
+        menu.Items.Add(_callsItem);
+
+        _captureItem = new MenuItem { Header = "Hide me from screen sharing", IsCheckable = true,
+            ToolTip = "Screen sharing, screenshots and recordings leave him out. Turn off to record him." };
+        _captureItem.Click += (_, _) =>
+        {
+            _settings.HideFromScreenShare = _companion.HiddenFromCapture = _captureItem.IsChecked;
+            Save();
+        };
+        menu.Items.Add(_captureItem);
+
         _startupItem = new MenuItem { Header = "Start with Windows", IsCheckable = true };
         _startupItem.Click += (_, _) =>
         {
@@ -850,6 +919,8 @@ public partial class App : Application
 
         _nextItem.Header = _engine.IsPaused
             ? $"Paused until {_engine.PausedUntil:HH:mm}"
+            : _onCall is { } call
+                ? $"On a call ({call}): I'll wait"
             : _engine.Soonest() is { } next
                 ? $"Next: {next.Reminder.Title} at {FormatWhen(next.At)}"
                 : "No reminders scheduled";
@@ -865,6 +936,8 @@ public partial class App : Application
         _soundItem.IsChecked = _settings.Sound;
         _voiceItem.IsChecked = _settings.VoiceAnswers;
         _wakeItem.IsChecked = _wakeListener?.IsListening == true;
+        _callsItem.IsChecked = _settings.QuietDuringCalls;
+        _captureItem.IsChecked = _settings.HideFromScreenShare;
         _dashboardItem.InputGestureText = _hotkey is null ? "" : Hotkey.Parse(_settings.Dashboard.Hotkey)?.ToString() ?? "";
         _dashboardItem.ToolTip = _hotkeyProblem is null ? null : $"Hotkey not set: {_hotkeyProblem}. Change \"Dashboard\" > \"Hotkey\" in settings.json.";
         _vitalsItem.IsChecked = _settings.ShowVitals;

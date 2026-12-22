@@ -34,6 +34,11 @@ whether you have had some water.
   Notion, and **"Chaathan, log it"** after each session. See [the prompts](docs/Learning-Log-Prompt.md).
 - **Listen for "Chaathan dashboard"** (off by default) opens the dashboard by voice at any time.
   While it is on, the microphone stays open, listening only for that phrase.
+- Stays out of your calls. While Teams, Google Meet (in a browser), Zoom or another call app has
+  the microphone, he waits and comes once the call is over; a meeting reminder comes as a Windows
+  notification instead. He is also left out of screen sharing, screenshots and recordings, so
+  the people on a call never see him. Both are in the tray menu: **Wait while I'm on a call** and
+  **Hide me from screen sharing** (turn that off to record him).
 - Small, medium and large sizes, from the left or right edge of the screen.
 - Light and dark themes.
 - Add your own characters, each with its own words and recorded voice.
