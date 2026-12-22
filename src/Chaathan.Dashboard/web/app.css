@@ -142,6 +142,22 @@ body.floating .app { padding: 0 18px 18px; }
   .panel { padding: 0 10px; gap: 8px; }
   .panel input[type="range"] { width: 56px; }
 }
+/* The window buttons always stay in view: the rest of the bar gives way first, and tabs that
+   still don't fit scroll sideways rather than push them off the edge. */
+.brand, .winbtns { flex: none; }
+.tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tools { min-width: 0; }
+.tools > .panel { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.btn.edit svg { display: none; }
+@media (max-width: 760px) {
+  .top { gap: 8px; }
+  .tools { gap: 6px; }
+  .tab { padding: 0 10px; }
+  .tools .look { display: none; } /* the theme: back in a wider window */
+  .btn.edit:not(.primary) { width: 36px; padding: 0; }
+  .btn.edit:not(.primary) .txt { display: none; }
+  .btn.edit svg { display: block; }
+}
 
 /* ---- buttons and fields ------------------------------------------------------------------ */
 

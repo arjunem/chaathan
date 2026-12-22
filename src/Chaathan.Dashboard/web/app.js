@@ -971,7 +971,7 @@
         `<button class="btn small" data-act="show" data-id="${w.id}">+ ${esc(w.label)}</button>`).join('') || '<span class="muted">none: − hides a widget</span>'}</div>`;
     } else {
       const glass = l.theme === 'glass';
-      tools = `<div class="panel"><select class="theme" data-change="theme" aria-label="Theme">${l.themes.map((t) =>
+      tools = `<div class="panel look"><select class="theme" data-change="theme" aria-label="Theme">${l.themes.map((t) =>
         `<option value="${t}"${t === l.theme ? ' selected' : ''}>${cap(t)}</option>`).join('')}</select>
         ${glass ? `<span class="sep"></span><label>SHADE <input type="range" min="0" max="100" value="${l.shade}" data-slider="shade" aria-label="Glass shade, clear to dark"></label>
         <label>COLOUR <input type="range" min="0" max="359" value="${l.hue}" data-slider="hue" aria-label="Background colour"></label>` : ''}</div>`;
@@ -980,7 +980,7 @@
         ${S.edit ? '<span class="hint">Drag to rearrange · − to hide · size to resize</span>' : ''}</div>
       <nav class="tabs" role="tablist" aria-label="Pages">${tabList}</nav>
       <div class="tools">${tools}
-        <button class="btn${S.edit ? ' primary' : ''}" data-act="editmode">${S.edit ? 'Done' : 'Edit widgets'}</button>
+        <button class="btn edit${S.edit ? ' primary' : ''}" data-act="editmode"${S.edit ? '' : ' title="Edit widgets" aria-label="Edit widgets"'}>${S.edit ? 'Done' : `${ICON.pen}<span class="txt">Edit widgets</span>`}</button>
         <span class="who"><span class="clock">${esc(s.clock)}</span></span>
         <div class="winbtns">
           ${S.win.screens > 1 ? `<button class="btn icon" data-act="win" data-v="screen" aria-label="Move to the next screen" title="Next screen">${ICON.screen}</button>` : ''}
