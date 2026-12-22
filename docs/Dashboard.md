@@ -8,6 +8,12 @@ Drag a tab onto another to reorder them (Ctrl+Tab follows the new order). The To
 set the name from the tray menu's **Your name...**, or `Dashboard` > `ProfileName` in settings.json. The Today hero has a **Knowledge** button that opens the Knowledge tab and
 shows how many of today's study sessions are done.
 
+The hero has six designs, stepped through with **‹ ›** in its top-right corner: Classic, Quiet
+(greeting and one summary line, the day as a bar along the bottom), Next up (the date beside your
+next meeting or study session, with Join or Start), Day timeline (06:00 to 23:00 with meetings,
+study sessions and a "now" mark), Stat row (day, water and study; water and study are clickable)
+and Date in the ring. The choice is kept on this machine (WebView local storage), not in the journal.
+
 Design mockup: the "Chaathan dashboard design" canvas (Claude artifact). It shows Today, Week,
 Year, six other themes and the widget edit mode.
 
@@ -60,7 +66,10 @@ Year, six other themes and the widget edit mode.
 | | Balance (radar) | 2×2, 1×2 |
 | | Year heatmap (goals met per day) | 4×1 |
 
-The grid is 4 columns wide and scrolls when the widgets need more rows. **Edit widgets**
+The grid is 4 columns wide on a wide window and reflows as the window is resized: it keeps as
+many columns as fit at about 260 px each (down to one), a widget wider than the grid takes the
+whole row, and the widgets that no longer fit across wrap onto rows below. The grid scrolls when
+the widgets need more rows. **Edit widgets**
 turns on edit mode: widgets jiggle, **−** hides one, **+ name** in the top bar brings it back,
 the size button cycles through the sizes and dragging (or **‹ ›**) moves it. Every widget
 stays on its own tab.

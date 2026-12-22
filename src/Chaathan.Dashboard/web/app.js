@@ -222,18 +222,141 @@
     return k.scheduled ? `Knowledge · ${k.done} of ${k.scheduled} done today` : `Knowledge · ${k.courses.length} course${k.courses.length === 1 ? '' : 's'}`;
   }
 
-  const W = {
-    hero(s) {
-      const next = s.meetings.next;
-      return `<section class="card hero"><div style="min-width:0">
+  // ---- the date card: a few designs, stepped through with ‹ › and remembered on this machine ----
+
+  const HERO = [
+    { id: 'classic', name: 'Classic' }, { id: 'quiet', name: 'Quiet' }, { id: 'next', name: 'Next up' },
+    { id: 'timeline', name: 'Day timeline' }, { id: 'stats', name: 'Stat row' }, { id: 'ring', name: 'Date in the ring' }];
+  const HERO_KEY = 'chaathan.hero';
+  function heroAt() {
+    let id = null;
+    try { id = localStorage.getItem(HERO_KEY); } catch { /* storage off */ }
+    return Math.max(0, HERO.findIndex((h) => h.id === id));
+  }
+  function heroStep(dir) {
+    const id = HERO[(heroAt() + dir + HERO.length) % HERO.length].id;
+    try { localStorage.setItem(HERO_KEY, id); } catch { /* storage off: it stays for this redraw only */ }
+  }
+  // The waking day the ring measures, 06:00 to 23:00 (see DashboardSnapshot).
+  const DAY_FROM = 6, DAY_TO = 23;
+  const dayPos = (hhmm) => {
+    const [h, m] = String(hhmm || '').split(':').map(Number);
+    return Number.isFinite(h) ? clamp((h + (m || 0) / 60 - DAY_FROM) / (DAY_TO - DAY_FROM) * 100, 0, 100) : null;
+  };
+
+  /** What every design says, worked out once: the date in parts, what's next, and a one-line summary. */
+  function heroFacts(s) {
+    const [y, m, d] = s.today.split('-').map(Number), date = new Date(y, m - 1, d);
+    const k = s.knowledge, next = s.meetings.next;
+    const left = Math.max(0, s.water.goal - s.water.today);
+    const study = !k || !k.scheduled ? '' : k.done >= k.scheduled ? 'Study done for today'
+      : plural(k.scheduled - k.done, 'course', 'courses') + ' to study today';
+    const water = !s.water.goal ? '' : left ? plural(left, 'glass', 'glasses') + ' of water to go' : 'Water goal met';
+    const meet = next ? `Next: ${next.subject} at ${next.time}` : '';
+    return {
+      weekday: DAY_NAME[date.getDay()], day: d, month: MONTHS[m - 1], year: y, next, k, left,
+      summary: [meet, study, water].filter(Boolean).join(' · ') || 'Nothing else planned today',
+      study: k && k.scheduled ? { done: k.done, of: k.scheduled } : null,
+    };
+  }
+
+  const heroRing = (pct, size, inner) => {
+    const r = size / 2 - 8, c = 2 * Math.PI * r, on = c * clamp(pct, 0, 100) / 100;
+    return `<div class="ring" style="width:${size}px;height:${size}px"><svg width="${size}" height="${size}" aria-hidden="true">
+      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--track)" stroke-width="10"/>
+      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round"
+        stroke-dasharray="${on} ${c}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg><div class="mid">${inner}</div></div>`;
+  };
+  const goKnowledge = (s, text) => `<button class="pill go" data-act="tab" data-v="knowledge" aria-label="Open the Knowledge tab">${esc(text || knowledgeLabel(s.knowledge))} →</button>`;
+
+  const HERO_VIEW = {
+    classic(s, f) {
+      const next = f.next;
+      return `<div style="min-width:0">
         <div class="date">${esc(s.monthDay)}</div>
         <div class="greet">${esc(s.greeting)}</div>
         <div class="muted" style="font-size:15px">${esc(s.longDate)}</div>
         <div class="pills">
           ${next ? `<span class="pill">Next: ${esc(next.subject)} · ${esc(next.time)}${next.where ? ' on ' + esc(next.where) : ''}</span>` : ''}
           <span class="pill plain">${s.water.today} of ${s.water.goal} glasses</span>
-          <button class="pill go" data-act="tab" data-v="knowledge" aria-label="Open the Knowledge tab">${knowledgeLabel(s.knowledge)} →</button>
-        </div></div>${ring(s.dayPercent, 'of the day gone', 170)}</section>`;
+          ${goKnowledge(s)}
+        </div></div>${ring(s.dayPercent, 'of the day gone', 170)}`;
+    },
+
+    quiet(s, f) {
+      return `<div class="hq-main">
+        <div class="eyebrow">${esc(f.weekday)} · ${esc(f.month)} ${f.day}</div>
+        <div class="hq-greet">${esc(s.greeting)}</div>
+        <div class="hq-sum">${esc(f.summary)}</div></div>
+        <div class="hq-foot"><span>06:00</span><b>${s.dayPercent}% of the day gone · ${esc(s.clock)}</b><span>23:00</span></div>
+        <div class="hq-bar"><span style="width:${s.dayPercent}%"></span></div>`;
+    },
+
+    next(s, f) {
+      let panel;
+      if (f.next) {
+        const m = f.next;
+        panel = `<div class="eyebrow">Up next · ${esc(m.time)}</div><div class="hn-title" title="${esc(m.subject)}">${esc(m.subject)}</div>
+          <div class="muted">${esc(m.where || (m.allDay ? 'All day' : 'until ' + m.endTime))}</div>
+          ${m.canJoin && !m.past ? `<button class="btn primary" data-act="join" data-id="${esc(m.id)}">Join</button>` : goKnowledge(s, 'Open Knowledge')}`;
+      } else if (f.study && f.study.done < f.study.of) {
+        panel = `<div class="eyebrow">Up next · study</div><div class="hn-title">Knowledge</div>
+          <div class="muted">${f.study.done} of ${f.study.of} done today</div>${goKnowledge(s, 'Start studying')}`;
+      } else {
+        panel = `<div class="eyebrow">All clear</div><div class="hn-title">Nothing else planned</div>
+          <div class="muted">${f.left ? plural(f.left, 'glass', 'glasses') + ' of water to go' : 'Water goal met'}</div>
+          ${f.left ? '<button class="btn primary" data-act="water" data-v="1">+ A glass of water</button>' : ''}`;
+      }
+      return `<div class="hn-date"><span class="muted">${esc(f.weekday)}</span><div class="hn-day">${f.day}</div>
+          <span class="muted">${esc(f.month)} ${f.year}</span><div class="hn-greet">${esc(s.greeting)}</div></div>
+        <div class="hn-panel">${panel}</div>`;
+    },
+
+    timeline(s, f) {
+      const blocks = s.meetings.today.filter((m) => !m.allDay).map((m) => {
+        const a = dayPos(m.time), b = dayPos(m.endTime);
+        return a == null ? '' : `<i class="ht-block${m.past ? ' past' : ''}" style="left:${a}%;width:${Math.max(1.2, (b ?? a) - a)}%" title="${esc(m.time)} ${esc(m.subject)}"></i>`;
+      });
+      const k = f.k;
+      if (k) (k.sessions || []).forEach((x) => {
+        const a = dayPos(x.time), c = k.courses.find((y) => y.id === x.courseId);
+        if (a == null || !c) return;
+        blocks.push(`<i class="ht-block study${x.status === 'done' ? ' past' : ''}" style="left:${a}%;width:${Math.max(1.2, c.minutes / 60 / (DAY_TO - DAY_FROM) * 100)}%;--c:${esc(c.color)}" title="${esc(x.time)} ${esc(c.shortName)}"></i>`);
+      });
+      const ticks = [6, 10, 14, 18, 23].map((h) => `<span style="left:${dayPos(h + ':00')}%">${h}</span>`).join('');
+      return `<div class="ht-head"><div class="hq-greet">${esc(s.greeting)}</div><span class="muted">${esc(f.weekday.slice(0, 3))}, ${esc(f.month.slice(0, 3))} ${f.day}</span></div>
+        <div class="ht-line"><div class="ht-track"><span style="width:${s.dayPercent}%"></span></div>${blocks.join('')}
+          <div class="ht-now" style="left:${s.dayPercent}%"><b>Now ${esc(s.clock)}</b><i></i></div></div>
+        <div class="ht-ticks">${ticks}</div>
+        <div class="hq-sum">${esc(f.summary)}</div>`;
+    },
+
+    stats(s, f) {
+      const st = f.study;
+      return `<div><div class="muted">${esc(f.weekday)}, ${esc(f.month)} ${f.day}</div><div class="hq-greet">${esc(s.greeting)}</div></div>
+        <div class="hs-row">
+          <div class="hs"><span class="eyebrow">Day</span><b>${s.dayPercent}%</b><span class="muted">gone · ${esc(s.clock)}</span></div>
+          <button class="hs" data-act="water" data-v="1" aria-label="Add a glass of water"><span class="eyebrow">Water</span><b>${s.water.today}<small> / ${s.water.goal}</small></b><span class="muted">glasses · + adds one</span></button>
+          <button class="hs" data-act="tab" data-v="knowledge" aria-label="Open the Knowledge tab"><span class="eyebrow">Study</span>${st ? `<b>${st.done}<small> / ${st.of}</small></b>` : '<b>—</b>'}<span class="muted">${st ? 'done today' : 'none today'} →</span></button>
+        </div>`;
+    },
+
+    ring(s, f) {
+      return `${heroRing(s.dayPercent, 220, `<span class="eyebrow">${esc(f.month.slice(0, 3))}</span><span class="hr-day">${f.day}</span><span class="muted">${s.dayPercent}% of the day</span>`)}
+        <div class="hr-text"><div class="hq-greet">${esc(s.greeting)}</div><div class="hq-sum">${esc(f.summary)}</div>
+          <button class="linkish" data-act="tab" data-v="knowledge">Open Knowledge →</button></div>`;
+    },
+  };
+
+  const W = {
+    hero(s) {
+      const at = heroAt(), id = HERO[at].id;
+      const body = HERO_VIEW[id](s, heroFacts(s));
+      const sw = `<div class="hero-switch">
+        <button class="round sm ghost" data-act="hero" data-v="-1" aria-label="Previous design" title="Previous design">‹</button>
+        <span class="rd-count" title="${esc(HERO[at].name)}"><b>${at + 1}</b> of ${HERO.length}</span>
+        <button class="round sm ghost" data-act="hero" data-v="1" aria-label="Next design: ${esc(HERO[(at + 1) % HERO.length].name)}" title="Next design">›</button></div>`;
+      return `<section class="card hero hero-${id}">${body}${sw}</section>`;
     },
 
     calendar(s) {
@@ -869,7 +992,7 @@
 
   function grid() {
     const list = S.snap.widgets.filter((w) => w.tab === S.tab && w.visible).sort((a, b) => a.order - b.order);
-    if (!list.length) return `<div class="slot" style="grid-column:span 4"><section class="card"><div class="empty">Every widget on this page is hidden. Choose Edit widgets, then + to bring one back.</div></section></div>`;
+    if (!list.length) return `<div class="slot" style="grid-column:1 / -1"><section class="card"><div class="empty">Every widget on this page is hidden. Choose Edit widgets, then + to bring one back.</div></section></div>`;
     return list.map((w) => {
       const [c, r] = w.size.split('x').map(Number);
       const edit = S.edit ? `<div class="cover"></div><span class="tag">${esc(w.label)}</span>
@@ -879,9 +1002,41 @@
           ${w.sizes.length > 1 ? `<button data-act="size" data-id="${w.id}" aria-label="Resize ${esc(w.label)}">${ICON.resize}${SIZE_NAMES[w.size] || ''} ${w.size.replace('x', '×')}</button>` : ''}</div>` : '';
       let body;
       try { body = W[w.id](S.snap, w); } catch (e) { body = `<section class="card"><div class="empty">This widget couldn’t be shown.</div></section>`; }
-      return `<div class="slot" data-id="${w.id}" draggable="${S.edit}" style="grid-column:span ${c};grid-row:span ${r}">${body}${edit}</div>`;
+      return `<div class="slot" data-id="${w.id}" data-c="${c}" data-r="${r}" draggable="${S.edit}" style="${spanStyle(c, r)}">${body}${edit}</div>`;
     }).join('');
   }
+
+  // The grid reflows with the window: as many columns as fit (one to four), and a widget wider than
+  // the grid takes the whole row instead of stretching it.
+  const MIN_COL = 260;
+  function columnsFor(width) {
+    const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap')) || 16;
+    return clamp(Math.floor((width + gap) / (MIN_COL + gap)), 1, 4);
+  }
+  function gridWidth() {
+    const g = $('grid');
+    return g && g.clientWidth ? g.clientWidth - 24 : window.innerWidth - 48; // less the grid's own padding
+  }
+  function spanStyle(c, r) {
+    const cols = S.cols || 4;
+    return `grid-column:span ${Math.min(c, cols)};grid-row:span ${r}`;
+  }
+  function fitGrid() {
+    const g = $('grid'), w = gridWidth();
+    if (!g || w <= 0) return; // minimised: keep the layout it had
+    const cols = columnsFor(w);
+    g.style.setProperty('--cols', cols);
+    g.dataset.cols = cols;
+    if (cols === S.cols) return;
+    S.cols = cols;
+    g.querySelectorAll('.slot[data-c]').forEach((el) => { el.style.cssText = spanStyle(Number(el.dataset.c), Number(el.dataset.r)); });
+  }
+  let fitQueued = false;
+  window.addEventListener('resize', () => {
+    if (fitQueued) return;
+    fitQueued = true;
+    requestAnimationFrame(() => { fitQueued = false; fitGrid(); });
+  });
 
   function render() {
     if (!S.snap) return;
@@ -898,6 +1053,7 @@
     look();
     document.body.classList.toggle('editing', S.edit);
     $('top').innerHTML = top();
+    fitGrid();
     $('grid').innerHTML = grid();
     const hadDay = !!$('day').firstChild;
     $('day').innerHTML = daySheet(S.snap.day, !hadDay); // it comes in once, not on every redraw
@@ -966,6 +1122,7 @@
   const ACT = {
     tab: (d) => { S.tab = d.v; S.editing = null; render(); if (S.tab === 'week') post('week.show', { offset: S.weekOffset }); },
     close: () => post('close'),
+    hero: (d) => { heroStep(Number(d.v)); render(); },
     day: (d) => { if (!d.v) return; S.daySlide = d.dir || null; post('day.show', { date: d.v }); },
     'day.close': () => { S.snap.day = null; render(); post('day.show', { date: '' }); },
     win: (d) => post('window', { action: d.v }),
