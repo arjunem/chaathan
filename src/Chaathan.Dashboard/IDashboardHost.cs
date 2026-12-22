@@ -18,6 +18,9 @@ public interface IDashboardHost
     /// <summary>Opens a Notion page in the browser (the link is checked by <see cref="DashboardCommands"/>).</summary>
     void OpenLink(string url);
 
+    /// <summary>Starts a Notion sync now; the page hears how it went through <see cref="Changed"/>.</summary>
+    void SyncNotion();
+
     /// <summary>Reads that week's meetings (and the week before, for the change in hours).</summary>
     Task LoadWeekAsync(int weekOffset);
 

@@ -23,6 +23,8 @@ public enum CommandEffect
     ShowDay,
     /// <summary>Open a Notion page in the browser: see <see cref="CommandResult.Link"/>.</summary>
     OpenLink,
+    /// <summary>Sync with Notion now.</summary>
+    SyncNotion,
     /// <summary>Move, float, fill, minimise or change screen: see <see cref="CommandResult.Window"/>.</summary>
     Window,
     Close,
@@ -113,6 +115,7 @@ public static class DashboardCommands
                 "learning.calendar" => m.TryGetProperty("on", out var on) && on.ValueKind is JsonValueKind.True or JsonValueKind.False
                     ? Set(() => settings.LearningInCalendar = on.GetBoolean())
                     : CommandResult.Nothing,
+                "notion.sync" => new CommandResult(CommandEffect.SyncNotion),
                 "notion.open" => NotionLink(Str(m, "id")) is { } link ? new CommandResult(CommandEffect.OpenLink, Link: link) : CommandResult.Nothing,
 
                 "area.set" => Changed(Int(m, "index", 0, 50) is { } i && Int(m, "score", 0, 10) is { } s && journal.SetAreaScore(c, i, s)),

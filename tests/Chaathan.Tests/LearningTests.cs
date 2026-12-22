@@ -226,6 +226,16 @@ public sealed class LearningTests
         Assert.False(settings.LearningInCalendar);
     }
 
+    [Fact]
+    public void Notion_sync_command_asks_for_a_sync_and_changes_nothing()
+    {
+        var j = new Journal();
+        var settings = new DashboardSettings();
+        var r = DashboardCommands.Apply("""{"type":"notion.sync"}""", j, settings, At(Morning));
+        Assert.Equal(CommandEffect.SyncNotion, r.Effect);
+        Assert.Empty(j.LiveNotes);
+    }
+
     [Theory]
     [InlineData("43de0b4e-ce6b-81f6-9706-cba91d788926", "https://www.notion.so/43de0b4ece6b81f69706cba91d788926")]
     [InlineData("https://evil.example/x", null)]

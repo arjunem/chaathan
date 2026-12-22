@@ -13,6 +13,7 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   const ICON = {
+    sync: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></svg>',
     cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
     list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>',
     drop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/></svg>',
@@ -981,6 +982,7 @@
       <nav class="tabs" role="tablist" aria-label="Pages">${tabList}</nav>
       <div class="tools">${tools}
         <button class="btn edit${S.edit ? ' primary' : ''}" data-act="editmode"${S.edit ? '' : ' title="Edit widgets" aria-label="Edit widgets"'}>${S.edit ? 'Done' : `${ICON.pen}<span class="txt">Edit widgets</span>`}</button>
+        ${notionButton(s.notion)}
         <span class="who"><span class="clock">${esc(s.clock)}</span></span>
         <div class="winbtns">
           ${S.win.screens > 1 ? `<button class="btn icon" data-act="win" data-v="screen" aria-label="Move to the next screen" title="Next screen">${ICON.screen}</button>` : ''}
@@ -988,6 +990,14 @@
           <button class="btn icon" data-act="win" data-v="toggle" aria-label="${S.win.floating ? 'Full screen' : 'Float in a window'}"
             title="${S.win.floating ? 'Full screen (or double-click the bar)' : 'Float in a window (or drag the bar)'}">${S.win.floating ? ICON.full : ICON.float}</button>
           <button class="btn icon" data-act="close" aria-label="Close dashboard" title="Close (Esc)">×</button></div></div>`;
+  }
+
+  // Sync with Notion now; shown once a token is kept (Notion sync › Use token from clipboard, in the tray menu).
+  function notionButton(n) {
+    if (!n || !n.connected) return '';
+    const label = n.syncing ? 'Syncing with Notion…' : `Sync with Notion now · ${n.status}`;
+    return `<button class="btn icon sync${n.syncing ? ' busy' : ''}" data-act="notion.sync" aria-label="${esc(label)}" title="${esc(label)}"
+      ${n.syncing ? 'aria-busy="true" disabled' : ''}>${ICON.sync}</button>`;
   }
 
   function grid() {
@@ -1207,6 +1217,7 @@
       post('course.delete', { id: d.id }); render();
     },
     'notion.open': (d) => post('notion.open', { id: d.id }),
+    'notion.sync': () => post('notion.sync'),
     'lesson.state': (d) => post('lesson.state', { id: d.id, state: d.v }),
     'lesson.delete': (d) => post('lesson.delete', { id: d.id }),
     'sec.toggle': (d) => {
