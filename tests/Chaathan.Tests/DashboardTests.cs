@@ -235,6 +235,15 @@ public sealed class DashboardTests
         Assert.Equal(CommandEffect.None, Send(j, s, new { type = "water.add", delta = -1 }).Effect); // already 0
         Assert.Equal(CommandEffect.None, Send(j, s, new { type = "note.toggle", id = Guid.NewGuid().ToString() }).Effect);
         Assert.Equal(CommandEffect.None, Send(j, s, new { type = "sleep.set", bed = "25:99" }).Effect);
+        Assert.Equal(CommandEffect.None, Send(j, s, new { type = "sleep.hours", hours = 30 }).Effect);
+    }
+
+    [Fact]
+    public void Sleep_hours_command_logs_the_night()
+    {
+        var (j, s) = (new Journal(), new DashboardSettings());
+        Assert.Equal(CommandEffect.Journal, Send(j, s, new { type = "sleep.hours", hours = 7.25 }).Effect);
+        Assert.Equal(7.25, j.SleepOn(Today)!.Hours);
     }
 
     [Theory]

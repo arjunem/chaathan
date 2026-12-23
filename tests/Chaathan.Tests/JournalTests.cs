@@ -65,6 +65,22 @@ public sealed class JournalTests : IDisposable
     }
 
     [Fact]
+    public void Sleep_hours_can_be_typed_in_and_times_replace_them()
+    {
+        var j = new Journal();
+        j.SetSleep(At(Noon), Today, new(23, 0), new(6, 0));
+        j.SetSleepHours(At(Noon), Today, 6.5);
+        var night = j.SleepOn(Today)!;
+        Assert.Equal((6.5, null, null), (night.Hours, night.Bed, night.Wake));
+
+        j.SetSleep(At(Noon), Today, new(22, 0), new(6, 0));
+        Assert.Equal(8, j.SleepOn(Today)!.Hours);
+
+        j.SetSleepHours(At(Noon), Today, null);
+        Assert.Null(j.SleepOn(Today)!.Hours);
+    }
+
+    [Fact]
     public void Sleep_needs_both_times() =>
         Assert.Null(new SleepRecord { Bed = new TimeOnly(23, 0) }.Hours);
 

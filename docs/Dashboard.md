@@ -51,7 +51,7 @@ Year, six other themes and the widget edit mode.
 | | Meetings (today, with Join) | 1×1, 2×1, 1×2, 2×2 |
 | | Notes (checklist) | 1×2, 2×1, 2×2 |
 | | Water (glasses vs goal, −/+) | 1×1, 2×1, 2×2 |
-| | Sleep (bed and wake time, week bars) | 1×1, 2×1, 2×2 |
+| | Sleep (bed and wake time, or hours typed in; week bars) | 1×1, 2×1, 2×2 |
 | | Reading (books, pages, minutes) | 2×1, 2×2 |
 | | Habits (ticks and streaks) | 1×2, 2×1, 2×2 |
 | Week | Week calendar (Google meetings and habits that have a time) | 4×2, 3×2 |
@@ -111,7 +111,7 @@ src/Chaathan.App/         opens the window (tray, hotkey, voice), passes in meet
 The page sends these to C#:
 
 - `ready` and `close`.
-- **Water and sleep:** `water.add {delta}` and `sleep.set {bed, wake}`.
+- **Water and sleep:** `water.add {delta}` and `sleep.set {bed, wake}`, or `sleep.hours {hours}` to log the total directly (0 clears it; the last one used wins).
 - **Reading:** `reading.add {minutes, pages, id?}` (pages go to the book `id`, or the current one),
   `book.page {id, page}` ("I'm on page N": the difference is logged as today's reading),
   `book.add` and `book.edit {id}` with `{title, author, currentPage, totalPages, finishBy}`,

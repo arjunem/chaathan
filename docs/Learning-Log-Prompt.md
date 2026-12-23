@@ -1,18 +1,22 @@
-# Learning prompts ("Chaathan, save the plan" and "Chaathan, log it")
+# Learning prompts ("Chaathan, save the plan", "Chaathan, log it" and "Chaathan, add the book")
 
-Two phrases for your learning chats in Claude or ChatGPT:
+Three phrases for your learning chats in Claude or ChatGPT:
 
 - **"Chaathan, save the plan"**: when the learning plan is final, the assistant saves the course
   and its syllabus (sections and lessons) to Notion. Chaathan shows it as a checklist in the course's
   panel on the Knowledge tab. Say it again later to add or change lessons; nothing already done is lost.
 - **"Chaathan, log it"**: at the end of a session, the assistant summarises it, records when it ran and
   how long it took, and ticks off the lessons you finished. Chaathan reads it within a minute.
+- **"Chaathan, add the book"**: when the learning comes from a book, the assistant adds the book (title,
+  author, pages, the page you're on, an optional finish-by date) to the dashboard's Reading section, as
+  the book you're reading now. Say it again later to move it to the page you're on, or to mark it finished.
 
-They use three Notion databases on the Chaathan page:
+They use four Notion databases on the Chaathan page:
 
 - **Chaathan Courses**: one row per course (schedule, colour, progress).
 - **Chaathan Lessons**: the syllabus, one row per lesson: Section, Order, Status (To do / Done / Skipped).
 - **Chaathan Learning Log**: one row per session, with the full summary in the row's page.
+- **Chaathan Books**: one row per book, shown in the dashboard's Reading section (it syncs both ways).
 
 ## Set up
 
@@ -25,20 +29,21 @@ They use three Notion databases on the Chaathan page:
      course's notes and files can then live in its Project, and the phrases never pick the wrong course.
    - **One "Learning" Project for everything**: leave the line out; the assistant works the course out
      from the chat, and asks if it can't tell.
-   All Projects write to the same three Notion databases, so Chaathan sees every course either way.
+   All Projects write to the same four Notion databases, so Chaathan sees every course either way.
    When the prompt in this file changes, paste it again into every Project that uses it.
 
 **ChatGPT**:
 1. Paste the prompt below into Settings → Personalization → Custom instructions, or into a custom GPT.
 2. If ChatGPT has no Notion connection, it prints the entry instead. Paste the syllabus into the course's
-   panel in Chaathan (**+ Sections or lessons**), and the session into a new Learning Log row.
+   panel in Chaathan (**+ Sections or lessons**), the session into a new Learning Log row, and the book
+   into the Reading section (**Add a book**).
 
 ## The prompt
 
 Copy everything inside the box.
 
 ```text
-I use you for learning. Two trigger phrases write my progress to Notion, to three databases on my
+I use you for learning. Three trigger phrases write my progress to Notion, to four databases on my
 "Chaathan" page (never rename them or their columns):
 - "Chaathan Courses": Title, Short name, Monogram (2 letters), Color (hex), Days (multi-select Mon..Sun),
   Time ("HH:mm", 24h), Goal minutes, Show in calendar, Remind before, Target date, Status (Active/Paused/Done),
@@ -49,6 +54,8 @@ I use you for learning. Two trigger phrases write my progress to Notion, to thre
 - "Chaathan Learning Log": Session (title), Date (start and end, with times), Course (relation), Minutes,
   Module, Lessons completed, Next step, Source (Claude/ChatGPT/App/Manual), Key takeaways, Confidence (1-5),
   Item ID, Device.
+- "Chaathan Books": Title, Author, Total pages, Current page, Added (date), Finish by (date), Finished (date),
+  Picked at (date with time), Deleted, Item ID, Device, System.
 Item ID is always a new random GUID (lower case, with dashes); Device is always "notion".
 
 === When I say "Chaathan, save the plan" ===
@@ -110,6 +117,24 @@ Item ID is always a new random GUID (lower case, with dashes); Device is always 
    Logged "2026-12-21 · MongoDB · $lookup" (07:05–07:45, 40 min, 1 lesson, confidence 4) → <link>
    Next up: $unwind and $facet. MongoDB is now 15/21.
 
+=== When I say "Chaathan, add the book" ===
+1. Take the book this learning is based on (the course named at the top of these instructions, or the
+   book we are working through in this chat). If there is no book, say so and stop.
+2. Ask in one message for anything you can't tell: title, author, total pages, the page I'm on now
+   (0 if I haven't started), optional finish-by date. Never guess the page count: ask me.
+3. Show a draft and wait for "ok" or my changes:
+   Book: <Title> by <Author> · page <current> of <total> · finish by <date or "no date">
+4. In "Chaathan Books", find the book by Title (ignore rows with Deleted checked).
+   - Missing: create it with those fields, Added = today, Picked at = now (date and time, so it becomes
+     the book on my dashboard), Finished empty, Deleted unchecked, System "Notion".
+   - Found: update Current page (and any field I corrected), and set Picked at = now if it isn't the
+     book I'm reading. Never lower Current page unless I ask.
+   - If I say I finished it: Current page = Total pages, Finished = today.
+   Never delete rows.
+5. Reply in one line: the book link and e.g. "Added Deep Work: page 40 of 296, 256 to go".
+When "Chaathan, log it" runs for a course based on a book and the session moved me on in it, ask
+"On page <n> now?" and, after I confirm, update the book's Current page the same way.
+
 === A course with no lessons in Notion ===
 If "Chaathan, log it" finds no lessons for the course, ask whether to save the plan first. If I say no,
 log the session anyway and raise the course row's "Lessons done" by the lessons finished.
@@ -117,7 +142,9 @@ log the session anyway and raise the course row's "Lessons done" by the lessons 
 === If you can't reach Notion ===
 Do the same drafts and wait for "ok". Then print, instead of writing:
 - for the plan: the syllabus as "# Section" lines followed by "- Lesson" lines (I paste it into Chaathan);
-- for a session: the log row as a "Field: value" list, the page body in Markdown, and the lessons to tick.
+- for a session: the log row as a "Field: value" list, the page body in Markdown, and the lessons to tick;
+- for a book: Title, Author, Pages in all, On page and Finish by as a "Field: value" list (I type it into
+  Chaathan's "Add a book" form).
 ```
 
 ## The first entry
@@ -140,3 +167,6 @@ Delete them in Notion when you add your own.
 - A log row is history: Chaathan reads its date and times, minutes, section and summary, and links it to its
   course through the **Course** relation. A row with no course still counts in the heatmap, as "Other".
 - The ±10 min and ✓ buttons in the Knowledge tab write their own log rows (Source = App).
+- A book row added in Notion becomes a book in the Reading section on the next sync. The unfinished book with
+  the newest **Picked at** is the one shown. Moving **Current page** in Notion moves the book's progress but
+  doesn't count as pages read today; use "On page" in the app for that.

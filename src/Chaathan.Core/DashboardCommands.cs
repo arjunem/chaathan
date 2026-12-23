@@ -82,6 +82,7 @@ public static class DashboardCommands
                 "book.finish" => Changed(Id(m) is { } id && journal.FinishBook(c, id)),
                 "book.delete" => Changed(Id(m) is { } id && journal.DeleteBook(c, id)),
                 "sleep.set" => Changed(SleepSet(m, journal, c)),
+                "sleep.hours" => Changed(SleepHours(m, journal, c)),
                 "goals.set" => Changed(GoalsSet(m, journal, c)),
 
                 "note.add" => Changed(journal.AddNote(c, Str(m, "text") ?? "") is not null),
@@ -256,6 +257,15 @@ public static class DashboardCommands
     {
         if (!TryTime(Str(m, "bed"), out var bed) || !TryTime(Str(m, "wake"), out var wake)) return false;
         j.SetSleep(c, c.Today, bed, wake);
+        return true;
+    }
+
+    /// <summary>Hours slept, typed in directly; 0 or a missing number clears the night.</summary>
+    private static bool SleepHours(JsonElement m, Journal j, Change c)
+    {
+        var hours = Num(m, "hours");
+        if (hours is < 0 or > Journal.MaxSleepHours) return false;
+        j.SetSleepHours(c, c.Today, hours is > 0 ? hours : null);
         return true;
     }
 

@@ -437,9 +437,13 @@
       const goal = S.editing === 'goal-sleep'
         ? editBox('goal-sleep', sl.goal, 'type="number" min="3" max="14" step="0.5" data-enter="goal" data-v="sleep" aria-label="Hours a night" style="width:64px"')
         : `<button class="btn small" data-act="edit" data-v="goal-sleep" title="Change the goal">goal ${sl.goal} h</button>`;
+      const total = S.editing === 'sleep-hours'
+        ? `<div style="display:flex;align-items:center;gap:6px">${editBox('sleep-hours', sl.hours ?? '', 'type="number" min="0" max="24" step="0.25" placeholder="7.5" data-enter="sleep.hours" aria-label="Hours slept; press Enter" style="width:72px"')}
+            <span class="muted">h</span><button class="btn small" data-act="cancel">Cancel</button></div>`
+        : `<div class="big" role="button" tabindex="0" data-act="edit" data-v="sleep-hours" style="cursor:pointer" title="Type the hours you slept">${sl.hours ?? '–'}<small> h</small></div>`;
       return `<section class="card">${head('moon', 'Sleep', goal)}
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
-          <div class="big">${sl.hours ?? '–'}<small> h</small></div>
+          ${total}
           <div style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--faint)">
             <label style="display:flex;gap:8px;align-items:center;justify-content:flex-end">Bed <input class="field small" type="time" data-key="bed" data-change="sleep" value="${esc(sl.bed || '')}"></label>
             <label style="display:flex;gap:8px;align-items:center;justify-content:flex-end">Wake <input class="field small" type="time" data-key="wake" data-change="sleep" value="${esc(sl.wake || '')}"></label>
@@ -891,7 +895,7 @@
 
       tiles.push(tile('moon', 'Sleep', d.sleepHours != null
         ? `<div class="ds-big">${hours(d.sleepHours)}<small> h</small></div>${meter(d.sleepHours, d.sleepGoal)}
-           <div class="ds-sub">${esc(d.bed || '–')} → ${esc(d.wake || '–')} · goal ${hours(d.sleepGoal)} h</div>`
+           <div class="ds-sub">${d.bed || d.wake ? `${esc(d.bed || '–')} → ${esc(d.wake || '–')} · ` : ''}goal ${hours(d.sleepGoal)} h</div>`
         : none('Not logged')));
 
       const done = d.readingGoalBy === 'pages' ? d.readingPages : d.readingMinutes;
@@ -1234,7 +1238,7 @@
     'kn.day': (d) => { S.calDay = d.v; render(); },
     'learning.calendar': () => post('learning.calendar', { on: !S.snap.knowledge.inCalendar }),
     area: (d) => post('area.set', { index: Number(d.i), score: Number(d.v) }),
-    edit: (d) => { S.editing = d.v; S.focus = { 'goal-water': 'goal-water', 'goal-sleep': 'goal-sleep', 'goal-reading': 'goal-reading', 'book-new': 'bk-title', 'book-edit': 'bk-title' }[d.v] || (d.v.startsWith('habit-') ? 'habit-name' : null); render(); },
+    edit: (d) => { S.editing = d.v; S.focus = { 'goal-water': 'goal-water', 'goal-sleep': 'goal-sleep', 'goal-reading': 'goal-reading', 'sleep-hours': 'sleep-hours', 'book-new': 'bk-title', 'book-edit': 'bk-title' }[d.v] || (d.v.startsWith('habit-') ? 'habit-name' : null); render(); },
     cancel: () => { S.editing = null; S.confirm = null; render(); },
     hide: (d) => setLayout(S.snap.widgets.map((w) => (w.id === d.id ? { ...w, visible: false } : w))),
     show: (d) => setLayout(S.snap.widgets.map((w) => (w.id === d.id ? { ...w, visible: true } : w))),
@@ -1264,6 +1268,11 @@
       if (el.value.trim() === '') return;
       post('book.page', { id: el.dataset.id, page: Number(el.value) });
       S.clearKey = el.dataset.key; el.value = '';
+    },
+    'sleep.hours': (el) => {
+      const v = el.value.trim() === '' ? 0 : Number(el.value);
+      if (Number.isFinite(v) && v >= 0 && v <= 24) post('sleep.hours', { hours: v });
+      S.editing = null; render();
     },
     goal: (el) => {
       const v = Number(el.value);
@@ -1321,9 +1330,18 @@
   document.addEventListener('change', (e) => {
     const el = e.target, what = el.dataset && el.dataset.change;
     if (what === 'theme') post('look.set', { theme: el.value });
-    else if (what === 'sleep') post('sleep.set', { bed: val('bed'), wake: val('wake') });
+    // Bed and wake are saved when you leave the field (below), not on every digit: a save
+    // redraws the card and threw the cursor out of the time box mid-typing.
     else if (what === 'course.time') post('course.schedule', { id: el.dataset.id, time: val('cs-time'), minutes: Number(val('cs-min')) || undefined });
     else if (el.dataset && el.dataset.slider) post('look.set', { [el.dataset.slider]: Number(el.value) });
+  });
+
+  document.addEventListener('focusout', (e) => {
+    const el = e.target;
+    if (!el.dataset || el.dataset.change !== 'sleep') return;
+    const sl = S.snap && S.snap.sleep, bed = val('bed'), wake = val('wake');
+    if (sl && bed === (sl.bed || '') && wake === (sl.wake || '')) return; // nothing changed
+    post('sleep.set', { bed, wake });
   });
 
   // The sliders change the glass at once; the setting is saved when you let go.

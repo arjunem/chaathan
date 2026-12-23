@@ -58,11 +58,15 @@ public sealed class SleepRecord : Stamped
     public TimeOnly? Bed { get; set; }
     public TimeOnly? Wake { get; set; }
 
-    /// <summary>Hours from bed to wake, across midnight when needed; null until both are set.</summary>
+    /// <summary>Hours typed in directly, without bed and wake times; null when the times are used.</summary>
+    public double? Total { get; set; }
+
+    /// <summary>The hours typed in, or else the hours from bed to wake, across midnight when
+    /// needed; null until one or the other is set.</summary>
     [JsonIgnore]
-    public double? Hours => Bed is { } bed && Wake is { } wake
+    public double? Hours => Total ?? (Bed is { } bed && Wake is { } wake
         ? Math.Round((wake - bed).TotalHours, 2) // TimeOnly subtraction wraps past midnight
-        : null;
+        : null);
 }
 
 public sealed class NoteItem : Stamped
@@ -373,6 +377,24 @@ public sealed partial class Journal
         }
         night.Bed = bed;
         night.Wake = wake;
+        night.Total = null;
+        night.Touch(c);
+    }
+
+    public const double MaxSleepHours = 24;
+
+    /// <summary>Logs the night as a number of hours, in place of bed and wake times; null clears it.</summary>
+    public void SetSleepHours(Change c, DateOnly date, double? hours)
+    {
+        var night = SleepOn(date);
+        if (night is null)
+        {
+            night = new SleepRecord { Date = date };
+            Sleep.Add(night);
+        }
+        night.Bed = null;
+        night.Wake = null;
+        night.Total = hours is { } h ? Math.Round(Math.Clamp(h, 0, MaxSleepHours), 2) : null;
         night.Touch(c);
     }
 
