@@ -100,6 +100,7 @@ public sealed class SettingsPageTests
     [InlineData("meetAgenda", SettingKey.MeetingAgenda)]
     [InlineData("startup", SettingKey.StartWithWindows)]
     [InlineData("vitals", SettingKey.Vitals)]
+    [InlineData("sideTab", SettingKey.SideTab)]
     public void Every_tray_switch_is_on_the_page(string key, SettingKey expected)
     {
         Assert.Equal(new SettingChange(expected, On: true), Send(new { type = "setting.set", key, on = true }).Setting);

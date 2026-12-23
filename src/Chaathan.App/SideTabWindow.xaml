@@ -1,0 +1,30 @@
+<Window x:Class="Chaathan.App.SideTabWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Chaathan side tab"
+        Width="60" Height="68"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        ResizeMode="NoResize" WindowStartupLocation="Manual">
+    <!-- The window is wider than what shows: the tab sits mostly past the screen's edge (slid
+         right), and slides out to show his face when the pointer comes near. The window's empty,
+         transparent part lets clicks through to what is under it. -->
+    <Border x:Name="Tab" Width="58" Height="64" HorizontalAlignment="Right" VerticalAlignment="Center"
+            Background="{DynamicResource BubbleFill}" BorderBrush="{DynamicResource BubbleOutline}"
+            BorderThickness="2,2,0,2" CornerRadius="16,0,0,16" Cursor="Hand"
+            ToolTip="Chaathan: click for the dashboard, right-click for more. Drag to move.">
+        <Border.RenderTransform>
+            <TranslateTransform x:Name="Slide" X="42" />
+        </Border.RenderTransform>
+        <Grid>
+            <!-- The grip: all that shows while the tab is tucked in. -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="5,0,0,0">
+                <Rectangle Width="2" Height="18" RadiusX="1" RadiusY="1" Fill="{DynamicResource FaintInk}" />
+                <Rectangle Width="2" Height="18" RadiusX="1" RadiusY="1" Fill="{DynamicResource FaintInk}" Margin="2,0,0,0" />
+            </StackPanel>
+            <Viewbox x:Name="FaceBox" Width="38" MaxHeight="52" HorizontalAlignment="Left" Margin="14,0,0,0">
+                <Canvas x:Name="FaceCrop" ClipToBounds="True" Background="Transparent" />
+            </Viewbox>
+        </Grid>
+    </Border>
+</Window>

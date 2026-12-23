@@ -52,6 +52,25 @@ notifications come from it too.
 - **Pause for 1 hour** / **Resume reminders**.
 - **Quit**.
 
+## Side tab
+
+The everyday way in: a thin tab on the right edge of the main screen. With the pointer on it, it
+slides out and shows his face.
+
+- **Click** opens the dashboard.
+- **Right-click** opens the quick actions: what is next and how many glasses so far, **Open
+  dashboard**, **Call Chaathan now**, **Add a glass of water** (counted on the dashboard, like a
+  "yes" to the water bubble), **Pause for 1 hour** / **Resume reminders**, **Settings...** and
+  **Hide this tab**.
+- **Drag** it up or down the edge; the place is kept (`SideTabPosition`, 0 top to 1 bottom). It
+  follows the taskbar and screen changes.
+- It hides while a full-screen app, game or presentation is in front, and during a call (any call
+  app with the microphone, whether or not reminders wait for calls).
+- Like his own window it is always on top, never takes focus, is not in Alt+Tab, and with **Hide
+  me from screen sharing** on it is left out of screen sharing and recordings.
+- On by default; **Settings** › **App** › **Side tab** turns it off or on (`ShowSideTab`). The tray
+  stays, so you can always get back in.
+
 ## Settings (in the dashboard)
 
 The gear in the dashboard's top bar opens Settings. Its groups:
@@ -71,7 +90,8 @@ The gear in the dashboard's top bar opens Settings. Its groups:
 - **Meetings**: your Google Calendar meetings, signing in and out, and how you are reminded (see below).
 - **Notion**: the sync (see [Notion.md](Notion.md)).
 - **App**: **Speech bubbles** draws the speech bubble and the vitals widget Light or Dark; **Vitals
-  widget** shows or hides it (see below); **Start with Windows** uses the per-user Run key, so no
+  widget** shows or hides it (see below); **Side tab** shows or hides the tab on the screen's edge
+  (see below); **Start with Windows** uses the per-user Run key, so no
   admin is needed; the dashboard hotkey; **Bluetooth devices**; **Settings folder** opens
   `%AppData%\Chaathan` (`settings.json`, `log.txt`).
 

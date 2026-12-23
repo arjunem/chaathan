@@ -141,6 +141,11 @@ public sealed class AppSettings
     public VitalsMetric VitalsMetric { get; set; } = VitalsMetric.Memory;
     public double? VitalsRight { get; set; }
     public double? VitalsBottom { get; set; }
+    /// <summary>The tab on the right edge of the screen: click for the dashboard, right-click for
+    /// quick actions. Hides itself while something is full screen and during calls.</summary>
+    public bool ShowSideTab { get; set; } = true;
+    /// <summary>How far down the edge it was dragged, 0 top to 1 bottom; null until it has been moved.</summary>
+    public double? SideTabPosition { get; set; }
     /// <summary>Notify when a connected Bluetooth device's battery is less than this
     /// percent; 0 turns the alert off.</summary>
     public int BatteryAlertPercent { get; set; }

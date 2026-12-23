@@ -19,6 +19,8 @@ Year, six other themes and the widget edit mode.
 
 ## Opening it
 
+- The side tab on the right edge of the screen: click it. Right-click it for quick actions (see
+  [the side tab](Phase1-App.md#side-tab)).
 - The tray menu: **Open dashboard**, or **Settings...** to open it with Settings showing.
 - Double-clicking the tray icon. ("Call Chaathan now" is in the tray menu, and is the face button in the
   dashboard's top bar: he walks in over the dashboard.)
@@ -41,7 +43,7 @@ The gear in the top bar opens **Settings** (so does the tray's **Settings...**).
   notification and the morning agenda.
 - **Notion**: the sync status, Sync now, the token (read from the clipboard by the app, never by the page) and
   syncing automatically.
-- **App**: the speech bubble colours, the vitals widget, starting with Windows, the dashboard hotkey (shown;
+- **App**: the speech bubble colours, the vitals widget, the side tab, starting with Windows, the dashboard hotkey (shown;
   changed in settings.json), Bluetooth devices and the settings folder.
 
 The page only asks: the app accepts only the listed choices and applies them itself. The tray menu is

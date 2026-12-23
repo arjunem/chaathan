@@ -1228,6 +1228,8 @@
       spRow('Speech bubbles', spNote('The colours of his speech bubbles. The dashboard’s own theme is in the top bar.'),
         spWords('bubbles', a.bubbleTheme, a.bubbleThemes, 'Speech bubbles')) +
       spRow('Vitals widget', spNote('Your PC’s CPU and memory use in a small desktop widget.'), spSwitch('vitals', a.vitals, 'Vitals widget')) +
+      spRow('Side tab', spNote('A tab on the right edge of the screen: click for the dashboard, right-click for quick actions. It hides during full-screen apps and calls.'),
+        spSwitch('sideTab', !!a.sideTab, 'Side tab')) +
       `<div class="sp-lbl">Windows</div>` +
       spRow('Start with Windows', spNote('Chaathan starts when you sign in.'), spSwitch('startup', a.startWithWindows, 'Start with Windows')) +
       spRow('Dashboard hotkey', a.hotkeyProblem ? spStatus(`Not set: ${a.hotkeyProblem}`, false) : spNote('Opens the dashboard from anywhere. Change it in settings.json.'),

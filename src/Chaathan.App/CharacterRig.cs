@@ -62,6 +62,24 @@ public sealed class CharacterRig
         UpperBack = Get("UpperBack");
     }
 
+    /// <summary>
+    /// Lays the character out and gives the part to show as a face, in the root's own coordinates:
+    /// the head for characters with a separate one, all of him for the others.
+    /// </summary>
+    public Rect FaceArea()
+    {
+        Root.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Root.Arrange(new Rect(Root.DesiredSize));
+        Root.UpdateLayout();
+        if (Head is { } head)
+        {
+            var bounds = System.Windows.Media.VisualTreeHelper.GetDescendantBounds(head);
+            if (!bounds.IsEmpty)
+                return head.TransformToAncestor(Root).TransformBounds(bounds);
+        }
+        return new Rect(Root.DesiredSize);
+    }
+
     public FrameworkElement Root { get; }
     public FrameworkElement? LegLeft { get; }
     public FrameworkElement? LegRight { get; }

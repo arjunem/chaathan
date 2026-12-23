@@ -74,6 +74,7 @@ public enum SettingKey
     BubbleTheme,
     StartWithWindows,
     Vitals,
+    SideTab,
     ShowBluetooth,
     OpenSettingsFolder,
 }
@@ -98,8 +99,9 @@ public sealed record MeetingsSettingsView(string State, string? Account, int Lea
 
 /// <param name="Hotkey">The dashboard's hotkey as text ("Ctrl+Alt+D"), or empty.</param>
 /// <param name="HotkeyProblem">Why it could not be set, if it couldn't.</param>
+/// <param name="SideTab">The tab on the screen's right edge is on.</param>
 public sealed record AppSettingsView(string BubbleTheme, IReadOnlyList<string> BubbleThemes, bool StartWithWindows, bool Vitals,
-    string Hotkey, string? HotkeyProblem);
+    string Hotkey, string? HotkeyProblem, bool SideTab = false);
 
 /// <summary>What the Settings page shows. Secrets, such as the Notion token, are never in it.</summary>
 public sealed record SettingsView(RemindersSettingsView Reminders, CharacterSettingsView? Character = null,
@@ -134,6 +136,7 @@ public static class SettingsCommands
             "bubbles" => Named<AppTheme>(m) is { } theme ? new SettingChange(SettingKey.BubbleTheme, Number: theme) : null,
             "startup" => Switch(m, SettingKey.StartWithWindows),
             "vitals" => Switch(m, SettingKey.Vitals),
+            "sideTab" => Switch(m, SettingKey.SideTab),
             _ => null,
         };
     }
