@@ -151,7 +151,15 @@ body:not([data-theme="glass"]) .wall { filter: none; }
 .lbl { font: 600 12px/1 var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
 .brand .lbl { color: var(--ink); }
 .hint { font-size: 13px; color: var(--faint); white-space: nowrap; }
-.tabs { display: flex; gap: 4px; padding: 4px; border-radius: 22px; background: var(--row); border: 1px solid var(--card-border); }
+.tabs { display: flex; padding: 4px; border-radius: 22px; background: var(--row); border: 1px solid var(--card-border); }
+/* the strip inside the pill scrolls; its own rounded corners and a fade keep a cut-off tab soft */
+.tabs-in { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; border-radius: 18px; }
+.tabs-in::-webkit-scrollbar { display: none; }
+.tabs-in.fade-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+.tabs-in.fade-l { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px); mask-image: linear-gradient(90deg, transparent, #000 36px); }
+.tabs-in.fade-l.fade-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+.tab { flex: none; white-space: nowrap; }
 .tab { height: 36px; padding: 0 18px; border: none; border-radius: 18px; background: transparent; color: var(--faint); font-weight: 500; cursor: pointer; }
 .tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .tools { display: flex; align-items: center; gap: 12px; }
@@ -191,6 +199,12 @@ body.floating .app { padding: 0 18px 18px; }
   .panel input[type="range"] { width: 80px; }
   .tools { gap: 8px; }
 }
+@media (max-width: 1200px) {
+  .btn.edit:not(.primary) { width: 36px; padding: 0; }
+  .btn.edit:not(.primary) .txt { display: none; }
+  .btn.edit:not(.primary) svg { display: block; }
+  .panel .sep, .panel label { display: none; } /* Shade and Colour: back in a wider window */
+}
 @media (max-width: 1050px) {
   .clock { display: none; }
   .tab { padding: 0 12px; }
@@ -200,18 +214,17 @@ body.floating .app { padding: 0 18px 18px; }
 /* The window buttons always stay in view: the rest of the bar gives way first, and tabs that
    still don't fit scroll sideways rather than push them off the edge. */
 .brand, .winbtns { flex: none; }
-.tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tabs { min-width: 0; }
 .tools { min-width: 0; }
-.tools > .panel { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tools > .panel { flex: none; }
 .btn.edit svg { display: none; }
 @media (max-width: 760px) {
   .top { gap: 8px; }
   .tools { gap: 6px; }
   .tab { padding: 0 10px; }
+}
+@media (max-width: 900px) {
   .tools .look { display: none; } /* the theme: back in a wider window */
-  .btn.edit:not(.primary) { width: 36px; padding: 0; }
-  .btn.edit:not(.primary) .txt { display: none; }
-  .btn.edit svg { display: block; }
 }
 
 /* ---- buttons and fields ------------------------------------------------------------------ */
@@ -245,11 +258,14 @@ input[type="time"].field { color-scheme: dark; }
 /* ---- grid and cards ---------------------------------------------------------------------- */
 
 /* --cols comes from script (1 to 4, by the window's width); rows share the window's height three ways
-   and stop shrinking at a size a card still reads at, so a short window scrolls instead of squashing */
+   and stop shrinking at a size a card still reads at, so a short window scrolls instead of squashing.
+   Script also places every slot (grid-column / grid-row), growing widgets into any holes. */
 .grid { --cols: 4; flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
   grid-auto-rows: max(240px, calc((100vh - 64px - 24px - 2 * var(--gap)) / 3)); grid-auto-flow: row dense; gap: var(--gap);
   padding: 12px; margin: -12px; scrollbar-width: thin; }
 .slot { position: relative; display: flex; min-width: 0; min-height: 0; }
+/* Every slot is a size container, so a widget's insides can follow the room it has ("@container slot"). */
+.grid > .slot { container: slot / size; }
 .card { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 20px;
   background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius); box-shadow: var(--card-shadow); overflow: hidden; }
 body[data-theme="glass"] .card { -webkit-backdrop-filter: blur(var(--blur)) saturate(170%); backdrop-filter: blur(var(--blur)) saturate(170%); }
@@ -704,9 +720,16 @@ body.editing .slot.over .card { outline: 2px solid var(--accent); }
   font: 600 13px var(--font); letter-spacing: .12em; text-transform: uppercase; z-index: 3; white-space: nowrap; pointer-events: none; }
 .minus { position: absolute; top: -10px; left: -10px; width: 30px; height: 30px; border-radius: 50%; border: none; cursor: pointer;
   background: rgba(240,240,248,.96); color: #1C1C1E; font: 700 20px/1 var(--font); box-shadow: 0 4px 12px rgba(0,0,0,.3); z-index: 3; }
-.edits { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; z-index: 3; }
+.edits { position: absolute; right: 30px; bottom: 12px; display: flex; gap: 6px; z-index: 3; }
 .edits button { height: 34px; min-width: 34px; padding: 0 10px; border-radius: 17px; border: 1px solid rgba(255,255,255,.4);
   background: rgba(20,16,40,.7); color: #fff; font: 600 13px var(--font); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+/* the corner to drag for resizing */
+.grip { position: absolute; right: -8px; bottom: -8px; width: 28px; height: 28px; border-radius: 50%; z-index: 4; cursor: nwse-resize;
+  display: grid; place-items: center; background: rgba(240,240,248,.96); color: #1C1C1E; box-shadow: 0 4px 12px rgba(0,0,0,.3); touch-action: none; }
+.grip:hover { transform: scale(1.12); }
+body.sizing, body.sizing * { cursor: nwse-resize !important; user-select: none; }
+body.editing .slot.resizing { animation: none; z-index: 5; }
+body.editing .slot.resizing .cover { border: 2px solid var(--accent); background: rgba(10,8,24,.2); }
 @media (prefers-reduced-motion: reduce) { body.editing .slot { animation: none; } }
 
 /* ---- knowledge: learning courses ----------------------------------------------------------
@@ -936,12 +959,11 @@ svg.kn-line { width: 100%; height: 150px; display: block; overflow: visible; }
   background: var(--field); color: var(--ink); font: 600 12px var(--font); cursor: pointer; }
 .pj-chip i { width: 0; height: 0; border-style: solid; border-width: 5px 0 5px 8px; border-color: transparent transparent transparent var(--c); }
 .pj-chip:hover { border-color: var(--c); }
-.pj-split { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pj-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 10px; }
 .pj-num { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--row); border: none; color: inherit; font: inherit; text-align: left; }
 button.pj-num { cursor: pointer; }
-.pj-num b { font: 700 24px var(--display); }
+.pj-num b { font: 700 24px var(--display); white-space: nowrap; }
 .pj-num b small { font-size: 13px; color: var(--faint); font-weight: 600; }
-.pj-today:not(.tall) .pj-split { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pj-day { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .pj-daybar { flex: 1; position: relative; height: 8px; border-radius: 4px; background: var(--track); }
 .pj-daybar span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--accent); opacity: .55; }
@@ -1049,3 +1071,31 @@ body[data-theme="glass"] .sp-steps { background: rgba(255, 255, 255, .08); }
 .sp-row select.field { min-width: 180px; }
 .sp-key { flex: none; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--field-border); background: var(--field); font: 600 13px var(--font); }
 .btn.icon[data-act="chaathan.call"] svg { display: block; width: 17px; height: 17px; }
+
+/* ---- widgets follow their own size --------------------------------------------------------
+   A widget can be any size from its smallest suggestion to 4 × 4 and can grow to fill a hole, so
+   its insides go by the room the slot has, not by its name. */
+
+/* small: less padding and smaller big numbers */
+@container slot (max-width: 340px) {
+  .card { padding: 16px; gap: 10px; }
+  .big { font-size: 44px; }
+  .pj-num { padding: 8px 10px; }
+  .pj-num b { font-size: 19px; }
+  .pj-week { flex-direction: column; gap: 10px; }
+  .pj-tots { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 8px 16px; min-width: 0; }
+}
+@container slot (max-height: 280px) { .card { gap: 8px; } }
+/* wide: lists go into columns instead of leaving the right side empty */
+@container slot (min-width: 620px) {
+  .kn-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-content: start; }
+}
+/* wide: the timer card puts the timer and the day's numbers side by side */
+@container slot (min-width: 620px) {
+  .pj-today { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; column-gap: 14px; }
+  .pj-today > .head, .pj-today > .pj-day, .pj-today > .muted, .pj-today > .pj-custom { grid-column: 1 / -1; }
+}
+/* wide: the working-hours card lines the hours and the calendar choice up in two columns */
+@container slot (min-width: 900px) {
+  .pj-radios { flex-wrap: nowrap; }
+}

@@ -93,7 +93,8 @@ public sealed record HeatDay(string Date, int Shade);
 public sealed record YearView(int Year, IReadOnlyList<AreaView> Areas, IReadOnlyList<HeatDay> Heat, int AllGoalDays, int BestStreak);
 public sealed record LookView(string Theme, int Shade, int Hue, IReadOnlyList<string> Themes,
     IReadOnlyList<string>? Tabs = null, string ProfileName = "");
-public sealed record WidgetView(string Id, string Tab, string Label, string Size, IReadOnlyList<string> Sizes, bool Visible, int Order);
+public sealed record WidgetView(string Id, string Tab, string Label, string Size, IReadOnlyList<string> Sizes, bool Visible, int Order,
+    int MinCols, int MinRows, int MaxCols, int MaxRows);
 
 /// <summary>What the dashboard page shows, built in one place so the page holds no data of its own.</summary>
 public sealed partial record DashboardSnapshot(
@@ -175,7 +176,8 @@ public sealed partial record DashboardSnapshot(
             Widgets: [.. WidgetLayout.Normalize(input.Settings.Widgets).Select(p =>
             {
                 var kind = WidgetCatalog.Find(p.Id)!;
-                return new WidgetView(p.Id, kind.Tab, kind.Label, p.Size, kind.Sizes, p.Visible, p.Order);
+                return new WidgetView(p.Id, kind.Tab, kind.Label, p.Size, kind.Sizes, p.Visible, p.Order,
+                    kind.MinCols, kind.MinRows, WidgetKind.MaxCols, WidgetKind.MaxRows);
             })],
             Hotkey: input.Settings.Hotkey,
             Day: input.Day is { } day ? BuildDay(input, day, today) : null,
