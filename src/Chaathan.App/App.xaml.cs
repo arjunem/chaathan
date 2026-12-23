@@ -15,14 +15,6 @@ namespace Chaathan.App;
 /// </summary>
 public partial class App : Application
 {
-    private static readonly int[] IntervalChoices = [30, 45, 60, 90];
-
-    private static readonly int[] StopChoices = [10, 15, 20];
-
-    private static readonly int[] BatteryChoices = [0, 10, 15, 20, 30, 50];
-
-    private static readonly int[] MeetingLeadChoices = [0, 1, 5, 10, 15];
-
     private readonly Queue<Appearance> _queue = new();
     private readonly Random _random = new();
     private Mutex? _singleInstance;
@@ -125,7 +117,10 @@ public partial class App : Application
             LoadJournal(), _meetings, JoinMeeting);
         _notion = new NotionService(SettingsStore.DefaultFolder, _settings.Notion, Save, _settings.DeviceId,
             _dashboardHost, Dispatcher, (title, text) => _tray?.ShowNotification(title, text));
-        _dashboardHost.NotionState = () => new NotionView(_notion.HasToken, _notion.Syncing, _notion.Status);
+        _dashboardHost.NotionState = () => new NotionView(_notion.HasToken, _notion.Syncing, _notion.Status, _notion.Enabled);
+        _dashboardHost.SettingsState = SettingsState;
+        _dashboardHost.ApplySetting = ApplySetting;
+        _dashboardHost.CallChaathan = ShowWaterPreview;
         _dashboardHost.SyncNotionNow = () => _ = _notion.SyncAsync();
         _notion.StatusChanged += _dashboardHost.Refresh;
         LoadCharacter(_settings.Character);
@@ -463,7 +458,7 @@ public partial class App : Application
         meetings.Items.Add(Item("Show meetings...", ShowMeetings));
 
         _meetingLeadItem = new MenuItem { Header = "Remind me" };
-        foreach (var minutes in MeetingLeadChoices)
+        foreach (var minutes in SettingChoices.MeetingLeads)
         {
             var choice = new MenuItem
             {
@@ -471,18 +466,14 @@ public partial class App : Application
                 Tag = minutes,
                 IsCheckable = true,
             };
-            choice.Click += (_, _) =>
-            {
-                _settings.Meetings.LeadMinutes = minutes;
-                Save();
-            };
+            choice.Click += (_, _) => SetMeetingLead(minutes);
             _meetingLeadItem.Items.Add(choice);
         }
         meetings.Items.Add(_meetingLeadItem);
 
-        _meetingNudgeItem = Toggle("Nudge again when it starts", v => _settings.Meetings.StartingNudge = v);
-        _meetingToastItem = Toggle("Windows notification", v => _settings.Meetings.Toast = v);
-        _meetingAgendaItem = Toggle("Morning agenda", v => _settings.Meetings.MorningAgenda = v);
+        _meetingNudgeItem = Toggle("Nudge again when it starts", SetMeetingNudge);
+        _meetingToastItem = Toggle("Windows notification", SetMeetingToast);
+        _meetingAgendaItem = Toggle("Morning agenda", SetMeetingAgenda);
         meetings.Items.Add(_meetingNudgeItem);
         meetings.Items.Add(_meetingToastItem);
         meetings.Items.Add(_meetingAgendaItem);
@@ -490,23 +481,14 @@ public partial class App : Application
 
         // Signing out happens in the window, which asks first.
         _meetingAccountItem = new MenuItem();
-        _meetingAccountItem.Click += async (_, _) =>
-        {
-            ShowMeetings();
-            if (_meetings.Status == MeetingsStatus.SignedOut)
-                await _meetings.SignInAsync();
-        };
+        _meetingAccountItem.Click += (_, _) => _ = OpenMeetingsAccountAsync();
         meetings.Items.Add(_meetingAccountItem);
         return meetings;
 
         MenuItem Toggle(string header, Action<bool> set)
         {
             var item = new MenuItem { Header = header, IsCheckable = true };
-            item.Click += (_, _) =>
-            {
-                set(item.IsChecked);
-                Save();
-            };
+            item.Click += (_, _) => set(item.IsChecked);
             return item;
         }
     }
@@ -544,7 +526,7 @@ public partial class App : Application
         notion.Items.Add(new Separator());
         notion.Items.Add(Item("Sync now", () => _ = _notion.SyncAsync()));
         _notionAutoItem = new MenuItem { Header = "Sync automatically", IsCheckable = true };
-        _notionAutoItem.Click += (_, _) => _notion.SetEnabled(_notionAutoItem.IsChecked);
+        _notionAutoItem.Click += (_, _) => SetNotionAuto(_notionAutoItem.IsChecked);
         notion.Items.Add(_notionAutoItem);
         notion.Items.Add(Item("Use token from clipboard", () => _ = _notion.UseClipboardTokenAsync()));
         notion.Items.Add(Item("Forget token", _notion.Forget));
@@ -629,12 +611,7 @@ public partial class App : Application
             if (_vitals is null)
             {
                 _vitals = new VitalsWindow(_settings, Save);
-                _vitals.Dismissed += () =>
-                {
-                    _settings.ShowVitals = false;
-                    ShowVitals(false);
-                    Save();
-                };
+                _vitals.Dismissed += () => SetVitals(false); // closed from the widget: the page and tray follow
                 DressVitals();
             }
             _vitals.Show();
@@ -725,20 +702,10 @@ public partial class App : Application
 
         _wakeItem = new MenuItem { Header = "Listen for \"Chaathan dashboard\"", IsCheckable = true,
             ToolTip = "Keeps the microphone open (offline) for these two words. Off unless you turn it on." };
-        _wakeItem.Click += (_, _) =>
-        {
-            _settings.Dashboard.ListenForVoice = _wakeItem.IsChecked;
-            SetWakeListening(_wakeItem.IsChecked);
-            Save();
-        };
+        _wakeItem.Click += (_, _) => SetWakeWord(_wakeItem.IsChecked);
 
         _vitalsItem = new MenuItem { Header = "Vitals widget", IsCheckable = true };
-        _vitalsItem.Click += (_, _) =>
-        {
-            _settings.ShowVitals = _vitalsItem.IsChecked;
-            ShowVitals(_settings.ShowVitals);
-            Save();
-        };
+        _vitalsItem.Click += (_, _) => SetVitals(_vitalsItem.IsChecked);
         menu.Items.Add(_vitalsItem);
 
         menu.Items.Add(BuildMeetingsMenu());
@@ -747,7 +714,7 @@ public partial class App : Application
         menu.Items.Add(Item("Bluetooth devices...", ShowBluetooth));
 
         _batteryItem = new MenuItem { Header = "Battery alert" };
-        foreach (var percent in BatteryChoices)
+        foreach (var percent in SettingChoices.BatteryAlerts)
         {
             var choice = new MenuItem
             {
@@ -755,48 +722,25 @@ public partial class App : Application
                 Tag = percent,
                 IsCheckable = true,
             };
-            choice.Click += (_, _) =>
-            {
-                _settings.BatteryAlertPercent = percent;
-                _batteryAlerts.Reset();
-                _bluetooth?.ShowAlertSetting();
-                Save();
-                _ = CheckBatteriesAsync();
-            };
+            choice.Click += (_, _) => SetBatteryAlert(percent);
             _batteryItem.Items.Add(choice);
         }
         menu.Items.Add(_batteryItem);
 
         _waterItem = new MenuItem { Header = "Water reminder", IsCheckable = true };
-        _waterItem.Click += (_, _) =>
-        {
-            var water = _settings.EnsureWater();
-            water.Enabled = _waterItem.IsChecked;
-            _engine.Reschedule(water.Id);
-            Save();
-        };
+        _waterItem.Click += (_, _) => SetWater(_waterItem.IsChecked);
         menu.Items.Add(_waterItem);
 
         _intervalItem = new MenuItem { Header = "Remind me every" };
-        foreach (var minutes in IntervalChoices)
+        foreach (var minutes in SettingChoices.Intervals)
         {
             var choice = new MenuItem { Header = $"{minutes} minutes", Tag = minutes, IsCheckable = true };
-            choice.Click += (_, _) =>
-            {
-                var water = _settings.EnsureWater();
-                water.IntervalMinutes = minutes;
-                _engine.Reschedule(water.Id);
-                Save();
-            };
+            choice.Click += (_, _) => SetWaterEvery(minutes);
             _intervalItem.Items.Add(choice);
         }
         menu.Items.Add(_intervalItem);
 
-        _pauseItem = Item("Pause for 1 hour", () =>
-        {
-            if (_engine.IsPaused) _engine.Resume();
-            else _engine.Pause(TimeSpan.FromHours(1));
-        });
+        _pauseItem = Item("Pause for 1 hour", TogglePause);
         menu.Items.Add(_pauseItem);
 
         menu.Items.Add(new Separator());
@@ -805,24 +749,16 @@ public partial class App : Application
         foreach (var side in Enum.GetValues<ScreenSide>())
         {
             var choice = new MenuItem { Header = side.ToString(), Tag = side, IsCheckable = true };
-            choice.Click += (_, _) =>
-            {
-                _settings.ComeFrom = side;
-                Save();
-            };
+            choice.Click += (_, _) => SetComeFrom(side);
             _sideItem.Items.Add(choice);
         }
         menu.Items.Add(_sideItem);
 
         _stopItem = new MenuItem { Header = "Stops at" };
-        foreach (var percent in StopChoices)
+        foreach (var percent in SettingChoices.StopPercents)
         {
             var choice = new MenuItem { Header = $"{percent}% from the edge", Tag = percent, IsCheckable = true };
-            choice.Click += (_, _) =>
-            {
-                _settings.StopPercent = percent;
-                Save();
-            };
+            choice.Click += (_, _) => SetStopAt(percent);
             _stopItem.Items.Add(choice);
         }
         menu.Items.Add(_stopItem);
@@ -834,11 +770,7 @@ public partial class App : Application
         foreach (var size in Enum.GetValues<CharacterSize>())
         {
             var choice = new MenuItem { Header = size.ToString(), Tag = size, IsCheckable = true };
-            choice.Click += (_, _) =>
-            {
-                _settings.Size = size;
-                Save();
-            };
+            choice.Click += (_, _) => SetSize(size);
             _sizeItem.Items.Add(choice);
         }
         menu.Items.Add(_sizeItem);
@@ -847,66 +779,35 @@ public partial class App : Application
         foreach (var theme in Enum.GetValues<AppTheme>())
         {
             var choice = new MenuItem { Header = theme.ToString(), Tag = theme, IsCheckable = true };
-            choice.Click += (_, _) =>
-            {
-                _settings.Theme = theme;
-                ApplyTheme(Resources, theme);
-                Save();
-            };
+            choice.Click += (_, _) => SetBubbleTheme(theme);
             _themeItem.Items.Add(choice);
         }
         menu.Items.Add(_themeItem);
 
         _soundItem = new MenuItem { Header = "Sound", IsCheckable = true };
-        _soundItem.Click += (_, _) =>
-        {
-            _settings.Sound = _companion.SoundOn = _soundItem.IsChecked;
-            Save();
-        };
+        _soundItem.Click += (_, _) => SetSound(_soundItem.IsChecked);
         menu.Items.Add(_soundItem);
 
         _voiceItem = new MenuItem { Header = "Answer by voice", IsCheckable = true };
-        _voiceItem.Click += (_, _) =>
-        {
-            _settings.VoiceAnswers = _companion.VoiceOn = _voiceItem.IsChecked;
-            Save();
-        };
+        _voiceItem.Click += (_, _) => SetVoiceAnswers(_voiceItem.IsChecked);
         menu.Items.Add(_voiceItem);
         menu.Items.Add(_wakeItem);
 
         _callsItem = new MenuItem { Header = "Wait while I'm on a call", IsCheckable = true,
             ToolTip = "Teams, Google Meet, Zoom and the like: he waits while one of them has the microphone." };
-        _callsItem.Click += (_, _) =>
-        {
-            _settings.QuietDuringCalls = _callsItem.IsChecked;
-            CheckCall();
-            Save();
-        };
+        _callsItem.Click += (_, _) => SetQuietDuringCalls(_callsItem.IsChecked);
         menu.Items.Add(_callsItem);
 
         _captureItem = new MenuItem { Header = "Hide me from screen sharing", IsCheckable = true,
             ToolTip = "Screen sharing, screenshots and recordings leave him out. Turn off to record him." };
-        _captureItem.Click += (_, _) =>
-        {
-            _settings.HideFromScreenShare = _companion.HiddenFromCapture = _captureItem.IsChecked;
-            Save();
-        };
+        _captureItem.Click += (_, _) => SetHideFromScreenShare(_captureItem.IsChecked);
         menu.Items.Add(_captureItem);
 
         _startupItem = new MenuItem { Header = "Start with Windows", IsCheckable = true };
-        _startupItem.Click += (_, _) =>
-        {
-            StartupRegistration.Set(_startupItem.IsChecked);
-            _settings.StartWithWindows = _startupItem.IsChecked;
-            Save();
-        };
+        _startupItem.Click += (_, _) => SetStartWithWindows(_startupItem.IsChecked);
         menu.Items.Add(_startupItem);
 
-        menu.Items.Add(Item("Open settings folder", () =>
-        {
-            Directory.CreateDirectory(_store.Folder);
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_store.Folder}\"") { UseShellExecute = true });
-        }));
+        menu.Items.Add(Item("Open settings folder", OpenSettingsFolder));
 
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Exit", Shutdown));
@@ -916,17 +817,220 @@ public partial class App : Application
         return menu;
     }
 
-    private void RefreshMenu()
-    {
-        var water = _settings.EnsureWater();
+    // ---- settings, shared by the tray menu and the dashboard's Settings page --------------
 
-        _nextItem.Header = _engine.IsPaused
+    /// <summary>The reminders' state in a few words, for the tray's top line and the Settings page.</summary>
+    private string ReminderStatus() =>
+        _engine.IsPaused
             ? $"Paused until {_engine.PausedUntil:HH:mm}"
             : _onCall is { } call
                 ? $"On a call ({call}): I'll wait"
             : _engine.Soonest() is { } next
                 ? $"Next: {next.Reminder.Title} at {FormatWhen(next.At)}"
                 : "No reminders scheduled";
+
+    private SettingsView SettingsState()
+    {
+        var water = _settings.EnsureWater();
+        var m = _settings.Meetings;
+        return new SettingsView(
+            new RemindersSettingsView(
+                water.Enabled, water.IntervalMinutes, SettingChoices.Intervals, _engine.IsPaused, ReminderStatus(),
+                _settings.QuietDuringCalls, _settings.BatteryAlertPercent, SettingChoices.BatteryAlerts),
+            new CharacterSettingsView(
+                CharacterLibrary.Find(_settings.Character)?.Name ?? _settings.Character,
+                [.. CharacterLibrary.Discover().Select(c => c.Name)], _companion.IsPresenting,
+                _settings.ComeFrom.ToString(), SettingChoices.Sides, _settings.StopPercent, SettingChoices.StopPercents,
+                _settings.Size.ToString(), SettingChoices.Sizes, _settings.Sound, _settings.VoiceAnswers,
+                _settings.Dashboard.ListenForVoice, _settings.HideFromScreenShare),
+            new MeetingsSettingsView(
+                _meetings.Status switch
+                {
+                    MeetingsStatus.SetupNeeded => "setup",
+                    MeetingsStatus.SignedOut => "signedOut",
+                    MeetingsStatus.SigningIn => "signingIn",
+                    _ => "ready",
+                },
+                _meetings.Account, m.LeadMinutes, SettingChoices.MeetingLeads, m.StartingNudge, m.Toast, m.MorningAgenda),
+            new AppSettingsView(
+                _settings.Theme.ToString(), SettingChoices.BubbleThemes, StartupRegistration.IsEnabled(), _settings.ShowVitals,
+                _hotkey is null ? "" : Hotkey.Parse(_settings.Dashboard.Hotkey)?.ToString() ?? "", _hotkeyProblem));
+    }
+
+    /// <summary>A setting from the Settings page (already checked against the choices).</summary>
+    private void ApplySetting(SettingChange change)
+    {
+        switch (change.Key)
+        {
+            case SettingKey.Water: SetWater(change.On); break;
+            case SettingKey.WaterEvery: SetWaterEvery(change.Number); break;
+            case SettingKey.Pause: TogglePause(); break;
+            case SettingKey.QuietDuringCalls: SetQuietDuringCalls(change.On); break;
+            case SettingKey.BatteryAlert: SetBatteryAlert(change.Number); break;
+            case SettingKey.NotionAuto: SetNotionAuto(change.On); break;
+            // The app reads the clipboard itself, so the token never passes through the page.
+            case SettingKey.NotionTokenFromClipboard: _ = _notion.UseClipboardTokenAsync(); break;
+            case SettingKey.NotionForget: _notion.Forget(); _dashboardHost.Refresh(); break;
+
+            case SettingKey.Character: SetCharacter(change.Text ?? ""); break;
+            case SettingKey.ComeFrom: SetComeFrom((ScreenSide)change.Number); break;
+            case SettingKey.StopAt: SetStopAt(change.Number); break;
+            case SettingKey.Size: SetSize((CharacterSize)change.Number); break;
+            case SettingKey.Sound: SetSound(change.On); break;
+            case SettingKey.VoiceAnswers: SetVoiceAnswers(change.On); break;
+            case SettingKey.WakeWord: SetWakeWord(change.On); break;
+            case SettingKey.HideFromScreenShare: SetHideFromScreenShare(change.On); break;
+            case SettingKey.OpenCharactersFolder: OpenCharactersFolder(); break;
+
+            case SettingKey.MeetingLead: SetMeetingLead(change.Number); break;
+            case SettingKey.MeetingNudge: SetMeetingNudge(change.On); break;
+            case SettingKey.MeetingToast: SetMeetingToast(change.On); break;
+            case SettingKey.MeetingAgenda: SetMeetingAgenda(change.On); break;
+            case SettingKey.ShowMeetings: ShowMeetings(); break;
+            case SettingKey.MeetingsAccount: _ = OpenMeetingsAccountAsync(); break;
+
+            case SettingKey.BubbleTheme: SetBubbleTheme((AppTheme)change.Number); break;
+            case SettingKey.StartWithWindows: SetStartWithWindows(change.On); break;
+            case SettingKey.Vitals: SetVitals(change.On); break;
+            case SettingKey.ShowBluetooth: ShowBluetooth(); break;
+            case SettingKey.OpenSettingsFolder: OpenSettingsFolder(); break;
+        }
+    }
+
+    /// <summary>Saves the settings and redraws an open dashboard, so the tray and the page agree.</summary>
+    private void SettingsChanged()
+    {
+        Save();
+        _dashboardHost.Refresh();
+    }
+
+    private void SetWater(bool on)
+    {
+        var water = _settings.EnsureWater();
+        water.Enabled = on;
+        _engine.Reschedule(water.Id);
+        SettingsChanged();
+    }
+
+    private void SetWaterEvery(int minutes)
+    {
+        var water = _settings.EnsureWater();
+        water.IntervalMinutes = minutes;
+        _engine.Reschedule(water.Id);
+        SettingsChanged();
+    }
+
+    private void TogglePause()
+    {
+        if (_engine.IsPaused) _engine.Resume();
+        else _engine.Pause(TimeSpan.FromHours(1));
+        _dashboardHost.Refresh(); // a pause is not saved: it ends with the app
+    }
+
+    private void SetQuietDuringCalls(bool on)
+    {
+        _settings.QuietDuringCalls = on;
+        CheckCall();
+        SettingsChanged();
+    }
+
+    private void SetBatteryAlert(int percent)
+    {
+        _settings.BatteryAlertPercent = percent;
+        _batteryAlerts.Reset();
+        _bluetooth?.ShowAlertSetting();
+        SettingsChanged();
+        _ = CheckBatteriesAsync();
+    }
+
+    private void SetNotionAuto(bool on)
+    {
+        _notion.SetEnabled(on); // saves
+        _dashboardHost.Refresh();
+    }
+
+    /// <summary>Only a character the library has; while he is on screen, he is switched once he has walked off (ignored now).</summary>
+    private void SetCharacter(string name)
+    {
+        if (_companion.IsPresenting) { _dashboardHost.Refresh(); return; } // switch once he has walked off
+        if (CharacterLibrary.Find(name) is not { } info) return;
+        _settings.Character = info.Name;
+        LoadCharacter(info.Name);
+        DressVitals();
+        SettingsChanged();
+    }
+
+    private void SetComeFrom(ScreenSide side) { _settings.ComeFrom = side; SettingsChanged(); }
+
+    private void SetStopAt(int percent) { _settings.StopPercent = percent; SettingsChanged(); }
+
+    private void SetSize(CharacterSize size) { _settings.Size = size; SettingsChanged(); }
+
+    private void SetSound(bool on) { _settings.Sound = _companion.SoundOn = on; SettingsChanged(); }
+
+    private void SetVoiceAnswers(bool on) { _settings.VoiceAnswers = _companion.VoiceOn = on; SettingsChanged(); }
+
+    private void SetWakeWord(bool on)
+    {
+        _settings.Dashboard.ListenForVoice = on;
+        SetWakeListening(on);
+        SettingsChanged();
+    }
+
+    private void SetHideFromScreenShare(bool on) { _settings.HideFromScreenShare = _companion.HiddenFromCapture = on; SettingsChanged(); }
+
+    private void SetMeetingLead(int minutes) { _settings.Meetings.LeadMinutes = minutes; SettingsChanged(); }
+
+    private void SetMeetingNudge(bool on) { _settings.Meetings.StartingNudge = on; SettingsChanged(); }
+
+    private void SetMeetingToast(bool on) { _settings.Meetings.Toast = on; SettingsChanged(); }
+
+    private void SetMeetingAgenda(bool on) { _settings.Meetings.MorningAgenda = on; SettingsChanged(); }
+
+    /// <summary>Signing out happens in the meetings window, which asks first; signed out, it starts signing in.</summary>
+    private async Task OpenMeetingsAccountAsync()
+    {
+        ShowMeetings();
+        if (_meetings.Status == MeetingsStatus.SignedOut)
+            await _meetings.SignInAsync();
+    }
+
+    private void SetBubbleTheme(AppTheme theme)
+    {
+        _settings.Theme = theme;
+        ApplyTheme(Resources, theme);
+        SettingsChanged();
+    }
+
+    private void SetStartWithWindows(bool on)
+    {
+        StartupRegistration.Set(on);
+        _settings.StartWithWindows = on;
+        SettingsChanged();
+    }
+
+    private void SetVitals(bool on)
+    {
+        _settings.ShowVitals = on;
+        ShowVitals(on);
+        SettingsChanged();
+    }
+
+    private void OpenSettingsFolder() => OpenFolder(_store.Folder);
+
+    private void OpenCharactersFolder() => OpenFolder(CharacterLibrary.UserFolder);
+
+    private static void OpenFolder(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+    }
+
+    private void RefreshMenu()
+    {
+        var water = _settings.EnsureWater();
+
+        _nextItem.Header = ReminderStatus();
 
         _waterItem.IsChecked = water.Enabled;
         foreach (MenuItem choice in _intervalItem.Items)
@@ -966,22 +1070,11 @@ public partial class App : Application
                 IsCheckable = true,
                 IsChecked = c.Name.Equals(_settings.Character, StringComparison.OrdinalIgnoreCase),
             };
-            item.Click += (_, _) =>
-            {
-                if (_companion.IsPresenting) return; // switch once he has walked off
-                _settings.Character = c.Name;
-                LoadCharacter(c.Name);
-                DressVitals();
-                Save();
-            };
+            item.Click += (_, _) => SetCharacter(c.Name);
             _characterItem.Items.Add(item);
         }
         _characterItem.Items.Add(new Separator());
-        _characterItem.Items.Add(Item("Open my characters folder", () =>
-        {
-            Directory.CreateDirectory(CharacterLibrary.UserFolder);
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{CharacterLibrary.UserFolder}\"") { UseShellExecute = true });
-        }));
+        _characterItem.Items.Add(Item("Open my characters folder", OpenCharactersFolder));
     }
 
     private static string FormatWhen(DateTime at) =>

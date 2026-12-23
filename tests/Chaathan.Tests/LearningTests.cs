@@ -246,7 +246,7 @@ public sealed class LearningTests
     [Fact]
     public void Knowledge_widgets_are_on_their_own_tab()
     {
-        Assert.Equal(["today", "week", "knowledge", "year"], WidgetCatalog.Tabs);
+        Assert.Equal(["today", "week", "knowledge", "projects", "year"], WidgetCatalog.Tabs);
         Assert.Equal(6, WidgetCatalog.All.Count(w => w.Tab == WidgetCatalog.Knowledge));
     }
 }

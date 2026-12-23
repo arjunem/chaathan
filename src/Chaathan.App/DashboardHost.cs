@@ -44,6 +44,15 @@ internal sealed class DashboardHost : IDashboardHost
 
     public void SyncNotion() => SyncNotionNow?.Invoke();
 
+    /// <summary>What the Settings page shows, set by the app (it owns the reminders and the sync).</summary>
+    public Func<SettingsView>? SettingsState { get; set; }
+
+    /// <summary>Applies a setting from the Settings page, the same way the tray menu does; saves.</summary>
+    public Action<SettingChange>? ApplySetting { get; set; }
+
+    /// <summary>Calls Chaathan in now, the tray's "Call Chaathan now"; set by the app.</summary>
+    public Action? CallChaathan { get; set; }
+
     public event Action? Changed;
 
     public DashboardWindowPlace Place => _settings.Dashboard.Window;
@@ -74,7 +83,7 @@ internal sealed class DashboardHost : IDashboardHost
         DashboardSnapshot.Build(new DashboardInput(
             Journal, _settings.Dashboard, DateTime.Now, Info(), _meetings.Meetings,
             weekOffset, Week(weekOffset), Week(weekOffset - 1),
-            day, day is { } d ? Week(OffsetOf(d)) : null, NotionState?.Invoke()));
+            day, day is { } d ? Week(OffsetOf(d)) : null, NotionState?.Invoke(), SettingsState?.Invoke()));
 
     public CommandResult Handle(string message)
     {
@@ -87,6 +96,12 @@ internal sealed class DashboardHost : IDashboardHost
             case CommandEffect.Layout:
             case CommandEffect.Look:
                 _saveSettings();
+                break;
+            case CommandEffect.Setting when result.Setting is { } setting:
+                ApplySetting?.Invoke(setting);
+                break;
+            case CommandEffect.CallChaathan:
+                CallChaathan?.Invoke(); // he walks in over the dashboard: his window stays on top
                 break;
         }
         return result;

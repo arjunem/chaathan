@@ -10,7 +10,8 @@ public sealed record MeetingsInfo(string State, string? Message, string? Account
 /// <param name="Connected">A token is kept: the button can sync.</param>
 /// <param name="Syncing">A sync is running now.</param>
 /// <param name="Status">The last result, as the tray menu says it.</param>
-public sealed record NotionView(bool Connected, bool Syncing, string Status);
+/// <param name="Auto">Syncs on its own, after changes and every few minutes.</param>
+public sealed record NotionView(bool Connected, bool Syncing, string Status, bool Auto = false);
 
 /// <summary>Everything a snapshot is built from.</summary>
 /// <param name="Upcoming">The meetings the app keeps (today and tomorrow).</param>
@@ -27,7 +28,8 @@ public sealed record DashboardInput(
     IReadOnlyList<Meeting>? LastWeekMeetings = null,
     DateOnly? Day = null,
     IReadOnlyList<Meeting>? DayMeetings = null,
-    NotionView? Notion = null);
+    NotionView? Notion = null,
+    SettingsView? SettingsPage = null);
 
 /// <summary>One day opened from the calendar or the heatmap.</summary>
 /// <param name="When">"Today", "Yesterday", "3 days ago", "Tomorrow", "in 5 days".</param>
@@ -38,7 +40,8 @@ public sealed record DayView(string Date, string Title, string When, bool IsToda
     int Water, int WaterGoal, string? Bed, string? Wake, double? SleepHours, double SleepGoal,
     int ReadingMinutes, int ReadingPages, string ReadingGoalBy, int ReadingGoal, IReadOnlyList<DayBookView> Books,
     IReadOnlyList<DayHabitView> Habits, IReadOnlyList<string> NotesDone, IReadOnlyList<string> NotesAdded,
-    string MeetingsState, IReadOnlyList<MeetingView> Meetings, string? Prev, string? Next);
+    string MeetingsState, IReadOnlyList<MeetingView> Meetings, string? Prev, string? Next,
+    IReadOnlyList<DayProjectView>? Projects = null, int StudyMinutes = 0);
 public sealed record DayBookView(string Title, int Hue, int Pages, int Minutes);
 public sealed record DayHabitView(string Name, bool Done);
 
@@ -61,7 +64,8 @@ public sealed record ShelfBook(string Id, string Title, string Author, int Perce
 public sealed record ReadingView(int Minutes, int Pages, string GoalBy, int GoalMinutes, int GoalPages, int Goal, int Done,
     BookView? Book, IReadOnlyList<ShelfBook> Shelf, IReadOnlyList<ShelfBook> Finished,
     int Position = 0, int Count = 0, ShelfBook? Prev = null, ShelfBook? Next = null);
-public sealed record NoteView(string Id, string Text, bool Done);
+/// <param name="ProjectId">The project it belongs to, with that project's name and colour; null for a plain note.</param>
+public sealed record NoteView(string Id, string Text, bool Done, string? ProjectId = null, string? ProjectName = null, string? ProjectColor = null);
 /// <summary>A habit with its last seven days, oldest first.</summary>
 /// <param name="Days">The days of the week it runs on, 0 = Sunday, as the page counts them.</param>
 /// <param name="Due">Whether it runs today.</param>
@@ -74,10 +78,13 @@ public sealed record MeetingView(string Id, string Subject, string Time, string 
     bool CanJoin, bool Past, bool Live);
 public sealed record MeetingsView(string State, string? Message, string? Account, string? Updated,
     IReadOnlyList<MeetingView> Today, MeetingView? Next);
+/// <param name="Kind">meeting, habit, learning or project.</param>
+/// <param name="RefId">The course or project a learning or project block opens.</param>
 public sealed record BlockView(string Title, string Time, double Start, double End, int Column, int Columns,
-    string Kind, string? MeetingId);
+    string Kind, string? MeetingId, string? Color = null, string? RefId = null);
+/// <param name="WorkFrom">The working day's start and end in hours from midnight, when the calendar shows projects and it is a working day.</param>
 public sealed record WeekDayView(string Date, string Name, int Number, bool IsToday, IReadOnlyList<BlockView> Blocks,
-    IReadOnlyList<string> AllDay);
+    IReadOnlyList<string> AllDay, double? WorkFrom = null, double? WorkTo = null);
 public sealed record StatView(string Value, string Unit, string Label, string? Trend, string Tone);
 public sealed record WeekView(int Offset, string Title, bool MeetingsKnown, IReadOnlyList<WeekDayView> Days,
     IReadOnlyList<StatView> Numbers, double NowHour);
@@ -109,7 +116,9 @@ public sealed partial record DashboardSnapshot(
     string Hotkey,
     DayView? Day = null,
     KnowledgeView? Knowledge = null,
-    NotionView? Notion = null)
+    NotionView? Notion = null,
+    ProjectsView? Projects = null,
+    SettingsView? SettingsPage = null)
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -126,7 +135,9 @@ public sealed partial record DashboardSnapshot(
         var notes = j.LiveNotes
             .OrderBy(n => n.Done)
             .ThenBy(n => n.Done ? DateTime.MaxValue - (n.DoneAt ?? n.Created) : n.Created - DateTime.MinValue)
-            .Select(n => new NoteView(n.Id.ToString(), n.Text, n.Done))
+            .Select(n => n.ProjectId is { } pid && j.LiveProject(pid) is { } p
+                ? new NoteView(n.Id.ToString(), n.Text, n.Done, p.Id.ToString(), p.Name, p.Color)
+                : new NoteView(n.Id.ToString(), n.Text, n.Done))
             .ToList();
 
         var habits = j.LiveHabits
@@ -169,7 +180,9 @@ public sealed partial record DashboardSnapshot(
             Hotkey: input.Settings.Hotkey,
             Day: input.Day is { } day ? BuildDay(input, day, today) : null,
             Knowledge: BuildKnowledge(j, now, input.Settings.LearningInCalendar),
-            Notion: input.Notion);
+            Notion: input.Notion,
+            SettingsPage: input.SettingsPage,
+            Projects: BuildProjects(j, now, input.Settings.CalendarShows));
     }
 
     /// <summary>"Good evening, Arjun." or, with no name, "Good evening."</summary>
@@ -226,7 +239,8 @@ public sealed partial record DashboardSnapshot(
             future ? [] : [.. j.DueHabits(day).Select(h => new DayHabitView(h.Name, j.IsDone(h, day)))],
             notesDone, notesAdded, state, meetings,
             -gap < CommandResult.DayRange ? Iso(day.AddDays(-1)) : null,
-            gap < CommandResult.DayRange ? Iso(day.AddDays(1)) : null);
+            gap < CommandResult.DayRange ? Iso(day.AddDays(1)) : null,
+            future ? [] : DayProjects(j, day), future ? 0 : j.StudyMinutes(day));
     }
 
     private static ReadingView BuildReading(Journal j, DateOnly today)
@@ -316,28 +330,48 @@ public sealed partial record DashboardSnapshot(
         var j = input.Journal;
         var monday = Journal.WeekStart(today).AddDays(7 * input.WeekOffset);
         var meetings = input.WeekMeetings ?? [];
+        var shows = input.Settings.CalendarShows;
+        var withLearning = WidgetCatalog.CalendarHasLearning(shows);
+        var withProjects = WidgetCatalog.CalendarHasProjects(shows);
+        var hours = j.WorkHours;
         var days = new List<WeekDayView>();
         for (var i = 0; i < 7; i++)
         {
             var date = monday.AddDays(i);
             var from = date.ToDateTime(TimeOnly.MinValue);
             var to = from.AddDays(1);
-            var blocks = new List<(string Title, DateTime Start, DateTime End, string Kind, string? Id)>();
+            var blocks = new List<(string Title, DateTime Start, DateTime End, string Kind, string? Id, string? Color, string? Ref)>();
             foreach (var m in meetings.Where(m => !m.IsAllDay && !m.IsCancelled && !m.Declined && m.Start < to && m.End > from))
-                blocks.Add((m.Subject, m.Start < from ? from : m.Start, m.End > to ? to : m.End, "meeting", m.Id));
+                blocks.Add((m.Subject, m.Start < from ? from : m.Start, m.End > to ? to : m.End, "meeting", m.Id, null, null));
             foreach (var h in j.LiveHabits.Where(h => h.At is not null && h.Days.Contains(date.DayOfWeek)))
             {
                 var start = from + h.At!.Value.ToTimeSpan();
-                blocks.Add((h.Name, start, start.AddMinutes(Math.Clamp(h.Minutes, 10, 240)), "habit", null));
+                blocks.Add((h.Name, start, start.AddMinutes(Math.Clamp(h.Minutes, 10, 240)), "habit", null, null, null));
             }
+            if (withLearning)
+                foreach (var course in j.LiveCourses.Where(x => x.ShowInCalendar && x.IsScheduled(date)))
+                {
+                    var start = from + course.Time.ToTimeSpan();
+                    var end = start.AddMinutes(course.Minutes);
+                    blocks.Add((course.ShortName, start, end > to ? to : end, "learning", null, course.Color, course.Id.ToString()));
+                }
+            if (withProjects)
+                foreach (var project in j.LiveProjects.Where(x => x.IsScheduled(date)))
+                {
+                    var start = from + project.Time!.Value.ToTimeSpan();
+                    var end = start.AddMinutes(project.Minutes);
+                    blocks.Add((project.Name, start, end > to ? to : end, "project", null, project.Color, project.Id.ToString()));
+                }
             var placed = WeekLayout.Arrange(blocks, b => b.Start, b => b.End)
                 .Select(p => new BlockView(p.Item.Title,
                     p.Item.Start.ToString("HH:mm", Inv) + " – " + p.Item.End.ToString("HH:mm", Inv),
                     (p.Item.Start - from).TotalHours, (p.Item.End - from).TotalHours,
-                    p.Column, p.Columns, p.Item.Kind, p.Item.Id))
+                    p.Column, p.Columns, p.Item.Kind, p.Item.Id, p.Item.Color, p.Item.Ref))
                 .ToList();
+            var band = withProjects && hours.IsWorkday(date) && hours.End > hours.Start;
             var allDay = meetings.Where(m => m.IsAllDay && !m.IsCancelled && m.Start < to && m.End > from).Select(m => m.Subject).ToList();
-            days.Add(new WeekDayView(Iso(date), date.ToString("ddd", Inv).ToUpperInvariant(), date.Day, date == today, placed, allDay));
+            days.Add(new WeekDayView(Iso(date), date.ToString("ddd", Inv).ToUpperInvariant(), date.Day, date == today, placed, allDay,
+                band ? hours.Start.ToTimeSpan().TotalHours : null, band ? hours.End.ToTimeSpan().TotalHours : null));
         }
 
         var sunday = monday.AddDays(6);

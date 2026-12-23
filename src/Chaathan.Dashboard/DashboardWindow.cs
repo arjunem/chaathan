@@ -180,6 +180,7 @@ public sealed class DashboardWindow : Window
             case CommandEffect.Journal:
             case CommandEffect.Layout:
             case CommandEffect.Look:
+            case CommandEffect.Setting:
                 Send();
                 break;
             case CommandEffect.Join when result.MeetingId is { } id:

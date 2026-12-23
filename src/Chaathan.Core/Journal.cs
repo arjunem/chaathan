@@ -75,6 +75,8 @@ public sealed class NoteItem : Stamped
     public bool Done { get; set; }
     public DateTime Created { get; set; }
     public DateTime? DoneAt { get; set; }
+    /// <summary>The project it belongs to, if any.</summary>
+    public Guid? ProjectId { get; set; }
     /// <summary>Deleted notes stay as a marker, so a merge can't bring them back.</summary>
     public bool Deleted { get; set; }
 }
@@ -402,11 +404,12 @@ public sealed partial class Journal
 
     public IEnumerable<NoteItem> LiveNotes => Notes.Where(n => !n.Deleted);
 
-    public NoteItem? AddNote(Change c, string text)
+    public NoteItem? AddNote(Change c, string text, Guid? projectId = null)
     {
         text = Clip(text, MaxText);
         if (text.Length == 0) return null;
-        var note = Stamp(new NoteItem { Text = text, Created = c.Now }, c);
+        if (projectId is { } p && LiveProject(p) is null) projectId = null;
+        var note = Stamp(new NoteItem { Text = text, Created = c.Now, ProjectId = projectId }, c);
         Notes.Add(note);
         return note;
     }
@@ -601,6 +604,8 @@ public sealed partial class Journal
         Lessons.RemoveAll(x => x.Deleted && x.UpdatedAt < oldestTime);
         Study.RemoveAll(x => x.Date < oldest);
         Sessions.RemoveAll(x => x.Date < oldest);
+        Work.RemoveAll(x => x.Date < oldest);
+        Projects.RemoveAll(x => x.Deleted && x.UpdatedAt < oldestTime);
         var oldestWeek = WeekKey(oldest);
         AreaScores.RemoveAll(s => string.CompareOrdinal(s.Week, oldestWeek) < 0);
     }
@@ -624,6 +629,7 @@ public sealed partial class Journal
         Books.RemoveAll(b => b is null);
         foreach (var b in Books) (b.Title, b.Author) = (b.Title ?? "", b.Author ?? "");
         RepairLearning();
+        RepairProjects();
 
         // Version 2 had one book, with the author (if any) typed into the title.
         if (OldBook is { } old)
@@ -661,6 +667,10 @@ public sealed partial class Journal
         Lessons = ById(Lessons, other.Lessons);
         Study = ById(Study, other.Study);
         Sessions = ByKey(Sessions, other.Sessions, x => (x.CourseId, x.Date));
+        Projects = ById(Projects, other.Projects);
+        Work = ById(Work, other.Work);
+        if (other.Timer.IsNewerThan(Timer)) Timer = other.Timer;
+        if (other.WorkHours.IsNewerThan(WorkHours)) WorkHours = other.WorkHours;
         Sleep = ByKey(Sleep, other.Sleep, s => s.Date);
         HabitTicks = ByKey(HabitTicks, other.HabitTicks, t => (t.HabitId, t.Date));
         AreaScores = ByKey(AreaScores, other.AreaScores, s => (s.Week, s.Index));

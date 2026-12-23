@@ -1,11 +1,11 @@
 # Dashboard
 
-A full-screen planner that Chaathan opens on demand. It has four tabs (Today, Week, Knowledge and Year)
+A full-screen planner that Chaathan opens on demand. It has five tabs (Today, Week, Knowledge, Projects and Year)
 made of widgets you can show, hide, resize and rearrange. The look is a choice of themes, with
 Glass (frosted cards, with Shade and Colour sliders) as the default.
 
 Drag a tab onto another to reorder them (Ctrl+Tab follows the new order). The Today hero greets you by name ("Good evening, Arjun."):
-set the name from the tray menu's **Your name...**, or `Dashboard` > `ProfileName` in settings.json. The Today hero has a **Knowledge** button that opens the Knowledge tab and
+set the name in **Settings** › **Character**, the tray menu's **Your name...**, or `Dashboard` > `ProfileName` in settings.json. The Today hero has a **Knowledge** button that opens the Knowledge tab and
 shows how many of today's study sessions are done.
 
 The hero has six designs, stepped through with **‹ ›** in its top-right corner: Classic, Quiet
@@ -20,14 +20,32 @@ Year, six other themes and the widget edit mode.
 ## Opening it
 
 - The tray menu: **Dashboard...**
-- Double-clicking the tray icon. ("Call Chaathan now" stays in the tray menu.)
+- Double-clicking the tray icon. ("Call Chaathan now" is in the tray menu, and is the face button in the
+  dashboard's top bar: he walks in over the dashboard.)
 - A global hotkey, **Ctrl+Alt+D** by default. It is `Dashboard.Hotkey` in `settings.json`.
 - Your voice:
   - Say "dashboard" while one of Chaathan's bubbles is waiting for an answer.
   - Say "Chaathan dashboard" at any other time. This is off by default: turn on
-    **Listen for "Chaathan dashboard"** in the tray menu. Only while it is on, the microphone
+    **Listen for "Chaathan dashboard"** in **Settings** › **Character** (or the tray menu). Only while it is on, the microphone
     stays open, listening offline for those two words.
 - **Esc** or **×** closes it.
+
+## Settings
+
+The gear in the top bar opens **Settings**, with the same settings as the tray menu in five groups:
+
+- **Reminders**: the water reminder and how often, pause, waiting during calls, the battery alert.
+- **Character**: your name, which character, the side he comes from, where he stops, his size, sound,
+  answering by voice, listening for "Chaathan dashboard", hiding from screen sharing, your characters folder.
+- **Meetings**: the Google Calendar account, the reminder before meetings, the nudge, the Windows
+  notification and the morning agenda.
+- **Notion**: the sync status, Sync now, the token (read from the clipboard by the app, never by the page) and
+  syncing automatically.
+- **App**: the speech bubble colours, the vitals widget, starting with Windows, the dashboard hotkey (shown;
+  changed in settings.json), Bluetooth devices and the settings folder.
+
+The tray menu and the page change the same settings, so a change in one shows in the other. The page only
+asks: the app accepts only the tray's own choices.
 
 ### Full screen or floating
 
@@ -54,7 +72,7 @@ Year, six other themes and the widget edit mode.
 | | Sleep (bed and wake time, or hours typed in; week bars) | 1×1, 2×1, 2×2 |
 | | Reading (books, pages, minutes) | 2×1, 2×2 |
 | | Habits (the last 7 days per habit, streaks, days off) | 1×2, 2×1, 2×2 |
-| Week | Week calendar (Google meetings and habits that have a time) | 4×2, 3×2 |
+| Week | Week calendar (Google meetings, habits that have a time and, by the setting, learning sessions, project blocks and working hours) | 4×2, 3×2 |
 | | The week in numbers | 4×1, 2×2 |
 | Knowledge | Today's sessions (timeline with ✓) | 1×2, 2×2, 1×1 |
 | | Focus course (one at a time, ±10 min, 7-day bars) | 1×2, 2×2 |
@@ -62,6 +80,10 @@ Year, six other themes and the widget edit mode.
 | | Calendar with lessons (dots per course, day agenda) | 1×2, 2×2 |
 | | Progress tiles (ring and 7-day sparkline) | 2×1, 2×2, 4×1 |
 | | Study streak (5-week heatmap) | 2×1, 2×2 |
+| Projects | Projects (work and personal, filter, ▶ timer, hours vs weekly target) | 1×2, 2×2, 2×1 |
+| | Timer and today (running timer, work / personal / learning today, the working day) | 2×1, 1×2, 2×2 |
+| | Time this week (stacked bars per day; per-project targets in the large size) | 2×1, 2×2, 4×1 |
+| | Working hours and calendar (hours, working days, what the Week calendar shows) | 2×1, 1×2, 2×2 |
 | Year | Life areas (0–10 a week) | 2×2, 4×2 |
 | | Balance (radar) | 2×2, 1×2 |
 | | Year heatmap (goals met per day) | 4×1 |
@@ -123,6 +145,13 @@ The page sends these to C#:
   streak and leave it out of that day's score, the weekly "Habits done" and the Notion daily log.
 - **Life areas:** `area.set {index, score}` and `area.rename {index, name}`.
 - **Meetings and week:** `meeting.join {id}` and `week.show {offset}`, which reads that week's meetings.
+- **Projects:** `project.add {name, kind}` (`work` or `personal`), `project.save {id, name?, kind?, color?, status?,
+  weeklyHours?, deadline?, description?}` (an empty `deadline` clears it), `project.schedule {id, days?, time?, minutes?}`
+  (`time: ""` takes the block off the calendar), `project.delete {id}` and `project.log {id, minutes, note?}`
+  (−600 to 600; taking back only removes this PC's time today). `timer.start {id}` stops any running timer first;
+  `timer.stop` logs whole minutes on the day it started. `note.add` takes an optional `projectId`, and
+  `note.project {id, projectId}` links a note (an empty `projectId` unlinks it). `workhours.set {start?, end?, days?}`.
+- **The Week calendar:** `calendar.shows {v}`, one of `meetings`, `learning`, `projects` or `all` (the radio buttons).
 - **One day:** `day.show {date}` opens a day's details ("yyyy-MM-dd", at most a year from today) and
   reads the meetings of its week; an empty or missing date closes them. Clicking a date in the
   Calendar or a square in the Year heatmap sends it. The panel shows that day's water, sleep,
@@ -165,7 +194,7 @@ These settings stay on each PC, in `settings.json` under `Dashboard`:
 
 | Where | What |
 | --- | --- |
-| `%AppData%\Chaathan\journal.json` | Water, sleep, reading, notes, habits, life areas, goals |
+| `%AppData%\Chaathan\journal.json` | Water, sleep, reading, notes, habits, life areas, goals, courses, projects, time and working hours |
 | `%AppData%\Chaathan\settings.json` | `Dashboard` (layout, look, hotkey, voice) and `DeviceId` |
 | `%LocalAppData%\Chaathan\WebView2\` | The WebView2 cache: safe to delete |
 
@@ -174,6 +203,33 @@ These settings stay on each PC, in `settings.json` under `Dashboard`:
 - Syncing between devices: the data is ready for it, the transport isn't built.
 - Moving or creating Google Calendar events: the app has read-only access.
 - The reference's "brain dump" box and AI sorting.
+
+## Projects
+
+Work and personal projects, the time spent on them and the working day, next to the learning time
+from the Knowledge tab.
+
+- A project is **Work** or **Personal**, has a colour, a status (Active, Paused, Done), an optional
+  weekly-hours target, deadline and description. Click one to open its panel.
+- **Time:** ▶ starts the timer (one at a time; starting another stops the first and logs it). The panel
+  also logs time by hand (−15, +15, +30, +1h, or a note and Enter for 30 minutes). **+ Custom time**, on
+  "Timer and today" and in the panel, logs any amount: a from–to range or hours and minutes, today or
+  up to 30 days back, with a note (`project.log {id, date?, start?, end?, minutes?, note?}`). The running timer
+  counts in today's and the week's totals straight away.
+- **Notes:** a note added in a project's panel belongs to it, and an existing note can be added there.
+  Those notes also show on the Today tab's Notes card, with the project's name as a tag that opens it.
+  Notion sync leaves the link alone.
+- **Working hours** (09:00–17:30 on weekdays to start with) set the day bar on "Timer and today", the work
+  target and the shaded band on the Week calendar.
+- **The Week calendar** is the main calendar. Its radio buttons (on the calendar itself, and on "Working
+  hours and calendar") choose what it shows besides meetings and habits: **Meetings only**, **+ Learning**
+  (each course's session, if its *Show in calendar* is on), **+ Projects** (each project's block, from
+  its panel's *On the calendar*, and the working hours) or **Everything**, the default. It is
+  `Dashboard.CalendarShows` in settings.json. Clicking a learning or project block opens it.
+- The day panel shows the time per project and the learning time of that day.
+- Projects, time, the timer and the working hours are kept in `journal.json` and merge like the rest:
+  projects and time entries by id, the timer and the working hours newest winning. They don't sync with
+  Notion yet.
 
 ## Knowledge
 

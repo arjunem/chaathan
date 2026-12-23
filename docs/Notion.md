@@ -8,8 +8,10 @@ the learning log is **read** (sessions from AI chats) and gets this PC's study m
 1. In Notion, open Developer tools → **New connection** (Internal). Name it `Chaathan Sync`; capabilities: read, update, insert content.
 2. On the Chaathan page: **•••** → **Connections** → add `Chaathan Sync`.
 3. Copy the connection's token (starts with `ntn_`).
-4. Tray menu → **Notion sync** → **Use token from clipboard**. The app checks it, keeps it encrypted
-   (Windows DPAPI, `notion-token.bin`; never in `settings.json`) and syncs.
+4. Dashboard → **Settings** (the gear in the top bar) → **Notion** → **Use token from clipboard**, or the tray
+   menu → **Notion sync** → **Use token from clipboard**. The app reads the clipboard itself (the dashboard page
+   never sees the token), checks it, keeps it encrypted (Windows DPAPI, `notion-token.bin`; never in
+   `settings.json`) and syncs.
 
 The app finds the databases on the page by title: **Chaathan Notes**, **Chaathan Books**,
 **Chaathan Daily Log**, **Chaathan Devices**, and for the Knowledge tab **Chaathan Courses**,

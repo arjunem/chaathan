@@ -27,6 +27,10 @@ public enum CommandEffect
     SyncNotion,
     /// <summary>Move, float, fill, minimise or change screen: see <see cref="CommandResult.Window"/>.</summary>
     Window,
+    /// <summary>A setting from the Settings page, for the app to apply: see <see cref="CommandResult.Setting"/>.</summary>
+    Setting,
+    /// <summary>Call Chaathan now, as the tray's "Call Chaathan now" does.</summary>
+    CallChaathan,
     Close,
 }
 
@@ -44,7 +48,7 @@ public enum WindowAction
 
 /// <param name="Day">For <see cref="CommandEffect.ShowDay"/>: the day to show, or null to close it.</param>
 public sealed record CommandResult(CommandEffect Effect, string? MeetingId = null, int WeekOffset = 0, WindowAction Window = WindowAction.Drag,
-    DateOnly? Day = null, string? Link = null)
+    DateOnly? Day = null, string? Link = null, SettingChange? Setting = null)
 {
     /// <summary>How far from today a day can be opened: the journal keeps a year.</summary>
     public const int DayRange = 366;
@@ -85,7 +89,8 @@ public static class DashboardCommands
                 "sleep.hours" => Changed(SleepHours(m, journal, c)),
                 "goals.set" => Changed(GoalsSet(m, journal, c)),
 
-                "note.add" => Changed(journal.AddNote(c, Str(m, "text") ?? "") is not null),
+                "note.add" => Changed(journal.AddNote(c, Str(m, "text") ?? "", Guid.TryParse(Str(m, "projectId"), out var np) ? np : null) is not null),
+                "note.project" => Changed(Id(m) is { } id && journal.SetNoteProject(c, id, Guid.TryParse(Str(m, "projectId"), out var lp) ? lp : null)),
                 "note.toggle" => Changed(Id(m) is { } id && journal.ToggleNote(c, id)),
                 "note.delete" => Changed(Id(m) is { } id && journal.DeleteNote(c, id)),
 
@@ -117,6 +122,17 @@ public static class DashboardCommands
                 "learning.calendar" => m.TryGetProperty("on", out var on) && on.ValueKind is JsonValueKind.True or JsonValueKind.False
                     ? Set(() => settings.LearningInCalendar = on.GetBoolean())
                     : CommandResult.Nothing,
+                "project.add" => Changed(journal.AddProject(c, Str(m, "name") ?? "", Kind(m) ?? ProjectKind.Work) is not null),
+                "project.save" => Changed(ProjectSave(m, journal, c)),
+                "project.schedule" => Changed(ProjectSchedule(m, journal, c)),
+                "project.delete" => Changed(Id(m) is { } id && journal.DeleteProject(c, id)),
+                "project.log" => Changed(ProjectLog(m, journal, c)),
+                "timer.start" => Changed(Id(m) is { } id && journal.StartTimer(c, id)),
+                "timer.stop" => Changed(journal.Timer.Running && journal.StopTimer(c) >= 0), // stopping changes the timer, logged or not
+                "workhours.set" => Changed(WorkHoursSet(m, journal, c)),
+                "calendar.shows" => Str(m, "v") is { } shows && WidgetCatalog.CalendarChoices.Contains(shows) && shows != settings.CalendarShows
+                    ? Set(() => settings.CalendarShows = shows)
+                    : CommandResult.Nothing,
                 "notion.sync" => new CommandResult(CommandEffect.SyncNotion),
                 "notion.open" => NotionLink(Str(m, "id")) is { } link ? new CommandResult(CommandEffect.OpenLink, Link: link) : CommandResult.Nothing,
 
@@ -126,6 +142,9 @@ public static class DashboardCommands
                 "layout.set" => LayoutSet(m, settings),
                 "look.set" => LookSet(m, settings),
                 "tabs.order" => TabsOrder(m, settings),
+                "setting.set" => SettingResult(SettingsCommands.ReadSet(m)),
+                "setting.do" => SettingResult(SettingsCommands.ReadDo(m)),
+                "chaathan.call" => new CommandResult(CommandEffect.CallChaathan),
                 "profile.set" => Str(m, "name") is { } name
                     ? Set(() => settings.ProfileName = WidgetCatalog.CleanName(name))
                     : CommandResult.Nothing,
@@ -148,6 +167,9 @@ public static class DashboardCommands
             return CommandResult.Nothing;
         }
     }
+
+    private static CommandResult SettingResult(SettingChange? change) =>
+        change is null ? CommandResult.Nothing : new CommandResult(CommandEffect.Setting, Setting: change);
 
     private static CommandResult Set(Action change)
     {
@@ -209,6 +231,65 @@ public static class DashboardCommands
         TimeOnly? time = null;
         if (Str(m, "time") is { Length: > 0 } text && (!TryTime(text, out time) || time is null)) return false;
         return j.ScheduleCourse(c, id, Days(m), time, Int(m, "minutes", 5, 600), Bool(m, "showInCalendar"), Bool(m, "remindBefore"));
+    }
+
+    private static ProjectKind? Kind(JsonElement m) => Str(m, "kind") switch
+    {
+        "work" or "Work" => ProjectKind.Work,
+        "personal" or "Personal" => ProjectKind.Personal,
+        _ => null,
+    };
+
+    private static bool ProjectSave(JsonElement m, Journal j, Change c)
+    {
+        if (Id(m) is not { } id || j.LiveProject(id) is not { } p) return false;
+        DateOnly? deadline = p.Deadline;
+        if (Str(m, "deadline") is { } text)
+        {
+            if (text.Trim().Length == 0) deadline = null;
+            else if (DateOnly.TryParseExact(text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) deadline = date;
+            else return false;
+        }
+        return j.EditProject(c, id, new ProjectDetails(Str(m, "name") ?? p.Name, Kind(m) ?? p.Kind, Str(m, "color") ?? p.Color,
+            Str(m, "description") ?? p.Description, Str(m, "status") ?? p.Status, Num(m, "weeklyHours") ?? p.WeeklyHours, deadline));
+    }
+
+    /// <summary>
+    /// Time by hand: <c>minutes</c> (negative takes back today's), or a <c>start</c> and <c>end</c>
+    /// ("HH:mm", the end after the start), on <c>date</c> ("yyyy-MM-dd", today when left out).
+    /// </summary>
+    private static bool ProjectLog(JsonElement m, Journal j, Change c)
+    {
+        if (Id(m) is not { } id) return false;
+        var day = c.Today;
+        if (Str(m, "date") is { Length: > 0 } text
+            && !DateOnly.TryParseExact(text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day)) return false;
+        if (!TryTime(Str(m, "start"), out var start) || !TryTime(Str(m, "end"), out var end)) return false;
+        int minutes;
+        if (start is { } from && end is { } to)
+        {
+            if (to <= from) return false;
+            minutes = (int)(to - from).TotalMinutes;
+        }
+        else if (Int(m, "minutes", -Journal.MaxWorkMinutes, Journal.MaxWorkMinutes) is { } given) minutes = given;
+        else return false;
+        if (minutes == 0) return false;
+        return Before(j.WorkMinutes(day, id), () => j.LogWork(c, id, minutes, Str(m, "note") ?? "", day, start));
+    }
+
+    /// <summary>Days, a start time ("" takes the block off the calendar) and minutes; any may be left out.</summary>
+    private static bool ProjectSchedule(JsonElement m, Journal j, Change c)
+    {
+        if (Id(m) is not { } id) return false;
+        var text = Str(m, "time");
+        if (!TryTime(text, out var time)) return false;
+        return j.ScheduleProject(c, id, Days(m), time, text is not null && time is null, Int(m, "minutes", 15, 600));
+    }
+
+    private static bool WorkHoursSet(JsonElement m, Journal j, Change c)
+    {
+        if (!TryTime(Str(m, "start"), out var start) || !TryTime(Str(m, "end"), out var end)) return false;
+        return j.SetWorkHours(c, start, end, Days(m));
     }
 
     private static CommandResult Changed(bool changed) => changed ? new CommandResult(CommandEffect.Journal) : CommandResult.Nothing;
