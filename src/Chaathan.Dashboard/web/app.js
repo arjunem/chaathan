@@ -31,6 +31,7 @@
     full: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>',
     screen: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h5M8.5 14v4M17 9h5M19.5 6.5 22 9l-2.5 2.5"/></svg>',
   };
+  ICON.gear = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
   const TABS = ['today', 'week', 'knowledge', 'projects', 'year'];
   // The tabs in the order dragged into; any the snapshot leaves out keep their usual place.
   const tabs = () => {
@@ -1126,6 +1127,69 @@
       </section>`;
   }
 
+  // ---- settings, opened from the gear in the top bar --------------------------------------------
+  // The page only shows and asks: the app checks every value and applies it the way the tray menu does.
+  // The Notion token never comes here: the app reads it from the clipboard itself.
+
+  const SETTINGS_GROUPS = [['reminders', 'Reminders', ICON.drop], ['notion', 'Notion', '<b aria-hidden="true">N</b>']];
+
+  function settingsPanel(s, entering) {
+    if (!S.settings) return '';
+    const nav = SETTINGS_GROUPS.map(([id, name, icon]) => `<button class="sp-group${S.settings === id ? ' on' : ''}" data-act="settings.group" data-v="${id}"
+        aria-current="${S.settings === id}"><span class="chip" aria-hidden="true">${icon}</span>${name}</button>`).join('');
+    const body = S.settings === 'notion' ? notionSettings(s.notion) : reminderSettings(s.settingsPage && s.settingsPage.reminders);
+    return `<div class="ds-back${entering ? ' enter' : ''}" data-act="settings.close"></div>
+      <section class="card ds sp${entering ? ' enter' : ''}" role="dialog" aria-modal="true" aria-label="Settings">
+        <nav class="sp-nav" aria-label="Settings groups"><h2>Settings</h2>${nav}</nav>
+        <div class="sp-body" data-scroll="settings">${body}</div></section>`;
+  }
+
+  const spHead = (title, text) => `<div class="sp-head"><div><h3>${title}</h3><p>${text}</p></div>
+      <button class="btn icon" data-act="settings.close" aria-label="Close settings" title="Close (Esc)">×</button></div>`;
+  const spRow = (title, text, control) => `<div class="sp-row"><div class="sp-text"><b>${title}</b>${text}</div>${control}</div>`;
+  const spNote = (text) => `<span>${text}</span>`;
+  const spStatus = (text, good) => `<span class="sp-status"><i class="${good ? 'on' : ''}"></i>${esc(text)}</span>`;
+  const spSwitch = (key, on, label, disabled) => `<button class="sp-sw${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-label="${label}"
+      data-act="setting" data-k="${key}" data-on="${!on}"${disabled ? ' disabled' : ''}></button>`;
+  const spChoices = (key, value, list, label, name) => `<div class="seg" role="group" aria-label="${label}">${list.map((n) =>
+      `<button class="${n === value ? 'on' : ''}" aria-pressed="${n === value}" data-act="setting" data-k="${key}" data-n="${n}">${name(n)}</button>`).join('')}</div>`;
+
+  function reminderSettings(r) {
+    if (!r) return spHead('Reminders', 'Not available right now.');
+    return spHead('Reminders', 'When Chaathan walks in to remind you, and when he stays away.') +
+      `<div class="sp-lbl">Water</div>` +
+      spRow('Water reminder', spNote('Chaathan brings you a glass at regular times.'), spSwitch('water', r.water, 'Water reminder')) +
+      spRow('Remind me every', spStatus(r.status, r.water && !r.paused), spChoices('every', r.every, r.intervals, 'Remind me every', (n) => `${n} min`)) +
+      spRow('Pause reminders', spNote(r.paused ? 'Paused: Chaathan stays away until then.' : 'Quiet for an hour, then back as usual.'),
+        `<button class="btn" data-act="setting.do" data-v="pause">${r.paused ? 'Resume reminders' : 'Pause for 1 hour'}</button>`) +
+      `<div class="sp-lbl">Calls and battery</div>` +
+      spRow('Wait while I\'m on a call', spNote('Teams, Google Meet, Zoom and the like: he waits while one of them has the microphone.'),
+        spSwitch('calls', r.quietDuringCalls, 'Wait while I am on a call')) +
+      spRow('Battery alert', spNote('For your Bluetooth devices.'), spChoices('battery', r.batteryAlert, r.batteryAlerts, 'Battery alert', (n) => n === 0 ? 'Off' : `${n}%`));
+  }
+
+  function notionSettings(n) {
+    const on = !!(n && n.connected), forget = S.confirm === 'notion-forget';
+    const token = on
+      ? `<div class="sp-btns"><button class="btn" data-act="setting.do" data-v="notionToken">Replace token</button>
+          <button class="btn danger" data-act="notion.forget">${forget ? 'Click again to forget' : 'Forget token'}</button></div>`
+      : `<button class="btn primary" data-act="setting.do" data-v="notionToken">Use token from clipboard</button>`;
+    return spHead('Notion', 'Notes, books and courses sync both ways with your Chaathan page in Notion.') +
+      `<div class="sp-lbl">Connection</div>` +
+      spRow('Status', spStatus(n ? (on ? 'Connected · ' : '') + n.status : 'Not connected', on),
+        `<button class="btn" data-act="notion.sync"${on && !n.syncing ? '' : ' disabled'}>${n && n.syncing ? 'Syncing…' : 'Sync now'}</button>`) +
+      spRow('Token', spNote(on ? 'Kept encrypted on this PC with your Windows sign-in. The dashboard never sees it.'
+        : 'Copy your connection\'s token (it starts with ntn_), then click the button. The app reads it from the clipboard and keeps it encrypted.'), token) +
+      spRow('Sync automatically', spNote('A few seconds after a change, and every 5 minutes for edits made in Notion.'),
+        spSwitch('notionAuto', !!(n && n.auto), 'Sync automatically', !on)) +
+      `<div class="sp-lbl">Set up on a new PC</div>
+      <ol class="sp-steps">
+        <li>In Notion: Developer tools → <b>New connection</b> (Internal), named Chaathan Sync, with read, update and insert.</li>
+        <li>On the Chaathan page: ••• → <b>Connections</b> → add Chaathan Sync.</li>
+        <li>Copy the connection's token (it starts with <b>ntn_</b>).</li>
+        <li>Click <b>${on ? 'Replace token' : 'Use token from clipboard'}</b> above.</li></ol>`;
+  }
+
   // ---- one day, opened from the calendar or the heatmap ----------------------------------------
 
   const isoOf = (c) => `${c.getFullYear()}-${String(c.getMonth() + 1).padStart(2, '0')}-${String(c.getDate()).padStart(2, '0')}`;
@@ -1252,6 +1316,7 @@
       <div class="tools">${tools}
         <button class="btn edit${S.edit ? ' primary' : ''}" data-act="editmode"${S.edit ? '' : ' title="Edit widgets" aria-label="Edit widgets"'}>${S.edit ? 'Done' : `${ICON.pen}<span class="txt">Edit widgets</span>`}</button>
         ${notionButton(s.notion)}
+        <button class="btn icon${S.settings ? ' primary' : ''}" data-act="settings.open" aria-label="Settings" title="Settings">${ICON.gear}</button>
         <span class="who"><span class="clock">${esc(s.clock)}</span></span>
         <div class="winbtns">
           ${S.win.screens > 1 ? `<button class="btn icon" data-act="win" data-v="screen" aria-label="Move to the next screen" title="Next screen">${ICON.screen}</button>` : ''}
@@ -1346,6 +1411,10 @@
     $('project').innerHTML = projectPanel(S.snap, !hadProject);
     document.body.classList.toggle('project-open', !!S.projectId);
     if (S.projectId && !hadProject) { const x = $('project').querySelector('[data-act="project.close"].btn'); if (x) x.focus(); }
+    const hadSettings = !!$('settings').firstChild;
+    $('settings').innerHTML = settingsPanel(S.snap, !hadSettings);
+    document.body.classList.toggle('settings-open', !!S.settings);
+    if (S.settings && !hadSettings) { const x = $('settings').querySelector('[data-act="settings.close"].btn'); if (x) x.focus(); }
     S.daySlide = null;
     // The water starts where it was and eases to its new level.
     document.querySelectorAll('.wv[data-to]').forEach((g) => {
@@ -1553,6 +1622,15 @@
     },
     'notion.open': (d) => post('notion.open', { id: d.id }),
     'notion.sync': () => post('notion.sync'),
+    'settings.open': () => { S.settings = S.settings ? null : 'reminders'; S.confirm = null; render(); },
+    'settings.close': () => { S.settings = null; S.confirm = null; render(); },
+    'settings.group': (d) => { S.settings = d.v; S.confirm = null; render(); },
+    setting: (d) => post('setting.set', d.n !== undefined ? { key: d.k, value: Number(d.n) } : { key: d.k, on: d.on === 'true' }),
+    'setting.do': (d) => post('setting.do', { action: d.v }),
+    'notion.forget': () => {
+      if (S.confirm !== 'notion-forget') { S.confirm = 'notion-forget'; render(); return; }
+      S.confirm = null; post('setting.do', { action: 'notionForget' });
+    },
     'lesson.state': (d) => post('lesson.state', { id: d.id, state: d.v }),
     'lesson.delete': (d) => post('lesson.delete', { id: d.id }),
     'sec.toggle': (d) => {
@@ -1655,7 +1733,7 @@
       ACT[el.dataset.act] && ACT[el.dataset.act](el.dataset);
       return;
     }
-    if (S.snap && S.snap.day && !S.courseId && !S.projectId && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(el.matches && el.matches('input, textarea, select'))) {
+    if (S.snap && S.snap.day && !S.courseId && !S.projectId && !S.settings && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(el.matches && el.matches('input, textarea, select'))) {
       e.preventDefault();
       const to = e.key === 'ArrowLeft' ? S.snap.day.prev : S.snap.day.next;
       if (to) ACT.day({ v: to, dir: e.key === 'ArrowLeft' ? 'prev' : 'next' });
@@ -1663,7 +1741,7 @@
     }
     if (e.key === 'Escape') {
       e.preventDefault();
-      if (S.custom) ACT['custom.close'](); else if (S.projectId) { if (S.projectEdit) ACT['project.editoff'](); else ACT['project.close'](); } else if (S.courseId) { if (S.courseEdit) ACT['course.editoff'](); else ACT['course.close'](); } else if (S.snap && S.snap.day) ACT['day.close']();
+      if (S.settings) ACT['settings.close'](); else if (S.custom) ACT['custom.close'](); else if (S.projectId) { if (S.projectEdit) ACT['project.editoff'](); else ACT['project.close'](); } else if (S.courseId) { if (S.courseEdit) ACT['course.editoff'](); else ACT['course.close'](); } else if (S.snap && S.snap.day) ACT['day.close']();
       else if (S.editing) { S.editing = null; render(); } else if (S.edit) { S.edit = false; render(); } else post('close');
       return;
     }

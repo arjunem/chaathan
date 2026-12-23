@@ -10,7 +10,8 @@ public sealed record MeetingsInfo(string State, string? Message, string? Account
 /// <param name="Connected">A token is kept: the button can sync.</param>
 /// <param name="Syncing">A sync is running now.</param>
 /// <param name="Status">The last result, as the tray menu says it.</param>
-public sealed record NotionView(bool Connected, bool Syncing, string Status);
+/// <param name="Auto">Syncs on its own, after changes and every few minutes.</param>
+public sealed record NotionView(bool Connected, bool Syncing, string Status, bool Auto = false);
 
 /// <summary>Everything a snapshot is built from.</summary>
 /// <param name="Upcoming">The meetings the app keeps (today and tomorrow).</param>
@@ -27,7 +28,8 @@ public sealed record DashboardInput(
     IReadOnlyList<Meeting>? LastWeekMeetings = null,
     DateOnly? Day = null,
     IReadOnlyList<Meeting>? DayMeetings = null,
-    NotionView? Notion = null);
+    NotionView? Notion = null,
+    SettingsView? SettingsPage = null);
 
 /// <summary>One day opened from the calendar or the heatmap.</summary>
 /// <param name="When">"Today", "Yesterday", "3 days ago", "Tomorrow", "in 5 days".</param>
@@ -115,7 +117,8 @@ public sealed partial record DashboardSnapshot(
     DayView? Day = null,
     KnowledgeView? Knowledge = null,
     NotionView? Notion = null,
-    ProjectsView? Projects = null)
+    ProjectsView? Projects = null,
+    SettingsView? SettingsPage = null)
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -178,6 +181,7 @@ public sealed partial record DashboardSnapshot(
             Day: input.Day is { } day ? BuildDay(input, day, today) : null,
             Knowledge: BuildKnowledge(j, now, input.Settings.LearningInCalendar),
             Notion: input.Notion,
+            SettingsPage: input.SettingsPage,
             Projects: BuildProjects(j, now, input.Settings.CalendarShows));
     }
 

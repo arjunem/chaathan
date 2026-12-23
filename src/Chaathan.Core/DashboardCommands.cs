@@ -27,6 +27,8 @@ public enum CommandEffect
     SyncNotion,
     /// <summary>Move, float, fill, minimise or change screen: see <see cref="CommandResult.Window"/>.</summary>
     Window,
+    /// <summary>A setting from the Settings page, for the app to apply: see <see cref="CommandResult.Setting"/>.</summary>
+    Setting,
     Close,
 }
 
@@ -44,7 +46,7 @@ public enum WindowAction
 
 /// <param name="Day">For <see cref="CommandEffect.ShowDay"/>: the day to show, or null to close it.</param>
 public sealed record CommandResult(CommandEffect Effect, string? MeetingId = null, int WeekOffset = 0, WindowAction Window = WindowAction.Drag,
-    DateOnly? Day = null, string? Link = null)
+    DateOnly? Day = null, string? Link = null, SettingChange? Setting = null)
 {
     /// <summary>How far from today a day can be opened: the journal keeps a year.</summary>
     public const int DayRange = 366;
@@ -138,6 +140,8 @@ public static class DashboardCommands
                 "layout.set" => LayoutSet(m, settings),
                 "look.set" => LookSet(m, settings),
                 "tabs.order" => TabsOrder(m, settings),
+                "setting.set" => SettingResult(SettingsCommands.ReadSet(m)),
+                "setting.do" => SettingResult(SettingsCommands.ReadDo(m)),
                 "profile.set" => Str(m, "name") is { } name
                     ? Set(() => settings.ProfileName = WidgetCatalog.CleanName(name))
                     : CommandResult.Nothing,
@@ -160,6 +164,9 @@ public static class DashboardCommands
             return CommandResult.Nothing;
         }
     }
+
+    private static CommandResult SettingResult(SettingChange? change) =>
+        change is null ? CommandResult.Nothing : new CommandResult(CommandEffect.Setting, Setting: change);
 
     private static CommandResult Set(Action change)
     {

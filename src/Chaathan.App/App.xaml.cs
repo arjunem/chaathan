@@ -15,11 +15,7 @@ namespace Chaathan.App;
 /// </summary>
 public partial class App : Application
 {
-    private static readonly int[] IntervalChoices = [30, 45, 60, 90];
-
     private static readonly int[] StopChoices = [10, 15, 20];
-
-    private static readonly int[] BatteryChoices = [0, 10, 15, 20, 30, 50];
 
     private static readonly int[] MeetingLeadChoices = [0, 1, 5, 10, 15];
 
@@ -125,7 +121,9 @@ public partial class App : Application
             LoadJournal(), _meetings, JoinMeeting);
         _notion = new NotionService(SettingsStore.DefaultFolder, _settings.Notion, Save, _settings.DeviceId,
             _dashboardHost, Dispatcher, (title, text) => _tray?.ShowNotification(title, text));
-        _dashboardHost.NotionState = () => new NotionView(_notion.HasToken, _notion.Syncing, _notion.Status);
+        _dashboardHost.NotionState = () => new NotionView(_notion.HasToken, _notion.Syncing, _notion.Status, _notion.Enabled);
+        _dashboardHost.SettingsState = SettingsState;
+        _dashboardHost.ApplySetting = ApplySetting;
         _dashboardHost.SyncNotionNow = () => _ = _notion.SyncAsync();
         _notion.StatusChanged += _dashboardHost.Refresh;
         LoadCharacter(_settings.Character);
@@ -544,7 +542,7 @@ public partial class App : Application
         notion.Items.Add(new Separator());
         notion.Items.Add(Item("Sync now", () => _ = _notion.SyncAsync()));
         _notionAutoItem = new MenuItem { Header = "Sync automatically", IsCheckable = true };
-        _notionAutoItem.Click += (_, _) => _notion.SetEnabled(_notionAutoItem.IsChecked);
+        _notionAutoItem.Click += (_, _) => SetNotionAuto(_notionAutoItem.IsChecked);
         notion.Items.Add(_notionAutoItem);
         notion.Items.Add(Item("Use token from clipboard", () => _ = _notion.UseClipboardTokenAsync()));
         notion.Items.Add(Item("Forget token", _notion.Forget));
@@ -747,7 +745,7 @@ public partial class App : Application
         menu.Items.Add(Item("Bluetooth devices...", ShowBluetooth));
 
         _batteryItem = new MenuItem { Header = "Battery alert" };
-        foreach (var percent in BatteryChoices)
+        foreach (var percent in SettingChoices.BatteryAlerts)
         {
             var choice = new MenuItem
             {
@@ -755,48 +753,25 @@ public partial class App : Application
                 Tag = percent,
                 IsCheckable = true,
             };
-            choice.Click += (_, _) =>
-            {
-                _settings.BatteryAlertPercent = percent;
-                _batteryAlerts.Reset();
-                _bluetooth?.ShowAlertSetting();
-                Save();
-                _ = CheckBatteriesAsync();
-            };
+            choice.Click += (_, _) => SetBatteryAlert(percent);
             _batteryItem.Items.Add(choice);
         }
         menu.Items.Add(_batteryItem);
 
         _waterItem = new MenuItem { Header = "Water reminder", IsCheckable = true };
-        _waterItem.Click += (_, _) =>
-        {
-            var water = _settings.EnsureWater();
-            water.Enabled = _waterItem.IsChecked;
-            _engine.Reschedule(water.Id);
-            Save();
-        };
+        _waterItem.Click += (_, _) => SetWater(_waterItem.IsChecked);
         menu.Items.Add(_waterItem);
 
         _intervalItem = new MenuItem { Header = "Remind me every" };
-        foreach (var minutes in IntervalChoices)
+        foreach (var minutes in SettingChoices.Intervals)
         {
             var choice = new MenuItem { Header = $"{minutes} minutes", Tag = minutes, IsCheckable = true };
-            choice.Click += (_, _) =>
-            {
-                var water = _settings.EnsureWater();
-                water.IntervalMinutes = minutes;
-                _engine.Reschedule(water.Id);
-                Save();
-            };
+            choice.Click += (_, _) => SetWaterEvery(minutes);
             _intervalItem.Items.Add(choice);
         }
         menu.Items.Add(_intervalItem);
 
-        _pauseItem = Item("Pause for 1 hour", () =>
-        {
-            if (_engine.IsPaused) _engine.Resume();
-            else _engine.Pause(TimeSpan.FromHours(1));
-        });
+        _pauseItem = Item("Pause for 1 hour", TogglePause);
         menu.Items.Add(_pauseItem);
 
         menu.Items.Add(new Separator());
@@ -876,12 +851,7 @@ public partial class App : Application
 
         _callsItem = new MenuItem { Header = "Wait while I'm on a call", IsCheckable = true,
             ToolTip = "Teams, Google Meet, Zoom and the like: he waits while one of them has the microphone." };
-        _callsItem.Click += (_, _) =>
-        {
-            _settings.QuietDuringCalls = _callsItem.IsChecked;
-            CheckCall();
-            Save();
-        };
+        _callsItem.Click += (_, _) => SetQuietDuringCalls(_callsItem.IsChecked);
         menu.Items.Add(_callsItem);
 
         _captureItem = new MenuItem { Header = "Hide me from screen sharing", IsCheckable = true,
@@ -916,17 +886,100 @@ public partial class App : Application
         return menu;
     }
 
-    private void RefreshMenu()
-    {
-        var water = _settings.EnsureWater();
+    // ---- settings, shared by the tray menu and the dashboard's Settings page --------------
 
-        _nextItem.Header = _engine.IsPaused
+    /// <summary>The reminders' state in a few words, for the tray's top line and the Settings page.</summary>
+    private string ReminderStatus() =>
+        _engine.IsPaused
             ? $"Paused until {_engine.PausedUntil:HH:mm}"
             : _onCall is { } call
                 ? $"On a call ({call}): I'll wait"
             : _engine.Soonest() is { } next
                 ? $"Next: {next.Reminder.Title} at {FormatWhen(next.At)}"
                 : "No reminders scheduled";
+
+    private SettingsView SettingsState()
+    {
+        var water = _settings.EnsureWater();
+        return new SettingsView(new RemindersSettingsView(
+            water.Enabled, water.IntervalMinutes, SettingChoices.Intervals, _engine.IsPaused, ReminderStatus(),
+            _settings.QuietDuringCalls, _settings.BatteryAlertPercent, SettingChoices.BatteryAlerts));
+    }
+
+    /// <summary>A setting from the Settings page (already checked against the choices).</summary>
+    private void ApplySetting(SettingChange change)
+    {
+        switch (change.Key)
+        {
+            case SettingKey.Water: SetWater(change.On); break;
+            case SettingKey.WaterEvery: SetWaterEvery(change.Number); break;
+            case SettingKey.Pause: TogglePause(); break;
+            case SettingKey.QuietDuringCalls: SetQuietDuringCalls(change.On); break;
+            case SettingKey.BatteryAlert: SetBatteryAlert(change.Number); break;
+            case SettingKey.NotionAuto: SetNotionAuto(change.On); break;
+            // The app reads the clipboard itself, so the token never passes through the page.
+            case SettingKey.NotionTokenFromClipboard: _ = _notion.UseClipboardTokenAsync(); break;
+            case SettingKey.NotionForget: _notion.Forget(); _dashboardHost.Refresh(); break;
+        }
+    }
+
+    /// <summary>Saves the settings and redraws an open dashboard, so the tray and the page agree.</summary>
+    private void SettingsChanged()
+    {
+        Save();
+        _dashboardHost.Refresh();
+    }
+
+    private void SetWater(bool on)
+    {
+        var water = _settings.EnsureWater();
+        water.Enabled = on;
+        _engine.Reschedule(water.Id);
+        SettingsChanged();
+    }
+
+    private void SetWaterEvery(int minutes)
+    {
+        var water = _settings.EnsureWater();
+        water.IntervalMinutes = minutes;
+        _engine.Reschedule(water.Id);
+        SettingsChanged();
+    }
+
+    private void TogglePause()
+    {
+        if (_engine.IsPaused) _engine.Resume();
+        else _engine.Pause(TimeSpan.FromHours(1));
+        _dashboardHost.Refresh(); // a pause is not saved: it ends with the app
+    }
+
+    private void SetQuietDuringCalls(bool on)
+    {
+        _settings.QuietDuringCalls = on;
+        CheckCall();
+        SettingsChanged();
+    }
+
+    private void SetBatteryAlert(int percent)
+    {
+        _settings.BatteryAlertPercent = percent;
+        _batteryAlerts.Reset();
+        _bluetooth?.ShowAlertSetting();
+        SettingsChanged();
+        _ = CheckBatteriesAsync();
+    }
+
+    private void SetNotionAuto(bool on)
+    {
+        _notion.SetEnabled(on); // saves
+        _dashboardHost.Refresh();
+    }
+
+    private void RefreshMenu()
+    {
+        var water = _settings.EnsureWater();
+
+        _nextItem.Header = ReminderStatus();
 
         _waterItem.IsChecked = water.Enabled;
         foreach (MenuItem choice in _intervalItem.Items)
