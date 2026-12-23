@@ -13,7 +13,7 @@ whether you have had some water.
 
 ## Features
 
-- Reminds you every 45 minutes, 9:00 to 18:00 on weekdays. The interval is in the tray menu;
+- Reminds you every 45 minutes, 9:00 to 18:00 on weekdays. The interval is in the dashboard's **Settings**;
   the hours and days are in `settings.json`.
 - A jointed character who walks, turns, hops and sulks.
 - Sound effects, with a switch to turn them off.
@@ -37,7 +37,7 @@ whether you have had some water.
 - Stays out of your calls. While Teams, Google Meet (in a browser), Zoom or another call app has
   the microphone, he waits and comes once the call is over; a meeting reminder comes as a Windows
   notification instead. He is also left out of screen sharing, screenshots and recordings, so
-  the people on a call never see him. Both are in the tray menu: **Wait while I'm on a call** and
+  the people on a call never see him. Both are in **Settings**: **Wait while I'm on a call** and
   **Hide me from screen sharing** (turn that off to record him).
 - Small, medium and large sizes, from the left or right edge of the screen.
 - Light and dark themes.
@@ -45,7 +45,7 @@ whether you have had some water.
 - Pause for an hour, or start with Windows.
 - A small vitals widget: CPU, RAM, process and thread counts with their peaks, and the top apps.
 - Lists connected Bluetooth devices with their battery level, and can notify you when a battery
-  drops below a limit you pick (**Battery alert** in the tray menu).
+  drops below a limit you pick (**Battery alert** in Settings).
 - Reads your Google Calendar (read-only): lists today's and tomorrow's meetings, walks in a few
   minutes before each one with a **Join** button, nudges you again as it starts, sends a Windows
   notification, and tells you the day's meetings each morning. See [Meetings](#meetings).
@@ -77,8 +77,9 @@ dotnet run --project src/Chaathan.App
 ## Using it
 
 Chaathan's face sits in the tray, near the clock (it may be under the ^ arrow). Double-click it
-to open the dashboard (Esc closes it). Right-click it for the options, including **Call
-Chaathan now**.
+to open the dashboard (Esc closes it). Right-click it for a short menu: **Open dashboard**, **Call
+Chaathan now**, **Settings...**, **Pause for 1 hour** and **Quit**. Every setting is in the dashboard's
+**Settings** (the gear in its top bar), which also has a **Call Chaathan now** button beside it.
 
 The dashboard keeps your logs in `%AppData%\Chaathan\journal.json`. It needs the Microsoft Edge
 WebView2 Runtime, which Windows 10 and 11 already have.
@@ -99,7 +100,7 @@ Google needs an OAuth client of your own first. You only do this once:
 3. Under **Credentials**, choose **Create credentials > OAuth client ID > Desktop app**, then
    download the JSON file.
 4. Save it as `%AppData%\Chaathan\google-client.json`. Keep it out of git.
-5. In the tray menu, choose **Meetings > Sign in to Google...** and allow access in the browser.
+5. In the dashboard, open **Settings > Meetings > Sign in to Google** and allow access in the browser.
    The app isn't verified by Google, so Google warns "Google hasn't verified this app". It is
    your own app: choose **Advanced**, then **Go to ... (unsafe)**.
 

@@ -39,6 +39,8 @@ public sealed class DashboardWindow : Window
     private int _weekOffset;
     private DateOnly? _day; // the day opened from the calendar, if any
     private bool _ready;
+    /// <summary>Settings was asked for before the page had loaded: open it once it has.</summary>
+    private bool _settingsAsked;
     /// <summary>Floating rather than full screen.</summary>
     private bool _floating;
     /// <summary>The monitor the full-screen window fills.</summary>
@@ -173,6 +175,7 @@ public sealed class DashboardWindow : Window
                 _clock.Start();
                 Send();
                 SendWindow();
+                if (_settingsAsked) OpenSettings();
                 break;
             case CommandEffect.Window:
                 OnWindowAction(result.Window);
@@ -264,6 +267,25 @@ public sealed class DashboardWindow : Window
     private const double ResizeEdge = 6;
 
     private nint Handle => new WindowInteropHelper(this).Handle;
+
+    /// <summary>Opens the page's Settings panel, from the tray's "Settings...". Waits for the page if it is still loading.</summary>
+    public void OpenSettings()
+    {
+        if (!_ready || _web?.CoreWebView2 is not { } core)
+        {
+            _settingsAsked = true;
+            return;
+        }
+        _settingsAsked = false;
+        try
+        {
+            core.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "settings" }, Json));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or COMException)
+        {
+            _host.Log("Dashboard: could not open Settings: " + ex.Message);
+        }
+    }
 
     /// <summary>Tells the page how the window is, for its buttons.</summary>
     private void SendWindow()

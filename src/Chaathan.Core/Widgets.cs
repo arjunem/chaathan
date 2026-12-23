@@ -24,7 +24,7 @@ public sealed class DashboardSettings
     public int Hue { get; set; }
     public string Hotkey { get; set; } = DefaultHotkey;
     /// <summary>The name in the Today card's "Good evening, …"; empty leaves the greeting without a name.
-    /// Set from the tray menu's "Your name...".</summary>
+    /// Set in the dashboard's Settings, Character.</summary>
     public string ProfileName { get; set; } = "";
     /// <summary>The tabs in the order chosen by dragging them; see <see cref="WidgetCatalog.OrderTabs"/>.</summary>
     public List<string> TabOrder { get; set; } = [.. WidgetCatalog.Tabs];
