@@ -58,6 +58,58 @@ body[data-theme="mono"] {
   --accent-ink: #121800; --accent-text: #D9FF57; --chip: rgba(212,255,58,.14); --dim: #3A4220;
   --liquid-1: #E8FF85; --liquid-2: #9BD70F; --good: #D9FF57; --bad: #FCA5A5;
 }
+/* Cherry blossom: a light theme, rose paper and plum ink. */
+body[data-theme="sakura"] {
+  --bg: #FBEFF2; --wall: radial-gradient(900px 500px at 0% 0%, rgba(236,72,153,.13), transparent 70%),
+                        radial-gradient(800px 500px at 100% 100%, rgba(251,191,36,.08), transparent 70%);
+  --card: #FFFAFB; --card-border: #F2D3DC; --card-shadow: 0 8px 30px rgba(190,60,110,.08);
+  --ink: #3A1426; --faint: #774459; --faint2: #85546A; --track: #F5DCE4; --row: #FCEEF2;
+  --field: #FBE9EF; --field-border: #EBC3D1; --accent: #CF3670; --accent-2: #BE185D; --accent-hi: #F78FB3;
+  --accent-ink: #FFFFFF; --accent-text: #BE185D; --chip: rgba(224,69,123,.12); --dim: #F3C1D3;
+  --liquid-1: #93C5FD; --liquid-2: #3B82F6; --good: #15803D; --bad: #B91C1C;
+}
+/* Green tea: a light theme, sage paper and a deep leaf green. */
+body[data-theme="matcha"] {
+  --bg: #EEF1E6; --wall: radial-gradient(900px 500px at 0% 0%, rgba(101,163,13,.12), transparent 70%);
+  --card: #FBFCF7; --card-border: #D9E0C8; --card-shadow: 0 8px 30px rgba(70,90,30,.08);
+  --ink: #1F2A14; --faint: #535F46; --faint2: #636F57; --track: #E2E8D4; --row: #F3F6EC;
+  --field: #EEF2E4; --field-border: #CCD6B8; --accent: #4F7F17; --accent-2: #3F6212; --accent-hi: #9BC45A;
+  --accent-ink: #FFFFFF; --accent-text: #4A7414; --chip: rgba(91,140,30,.13); --dim: #CFE0B0;
+  --liquid-1: #7DD3FC; --liquid-2: #0284C7; --good: #15803D; --bad: #B91C1C;
+}
+/* Northern lights: teal and violet glow behind deep night cards. */
+body[data-theme="aurora"] {
+  --bg: #050B14;
+  --wall: radial-gradient(800px 520px at 10% 0%, rgba(45,212,191,.24), transparent 65%),
+          radial-gradient(720px 500px at 85% 8%, rgba(168,85,247,.20), transparent 65%),
+          radial-gradient(900px 600px at 50% 110%, rgba(34,197,94,.13), transparent 65%);
+  --card: #0B1622; --card-border: #1C3040; --card-shadow: 0 0 40px rgba(45,212,191,.09);
+  --ink: #E6FBF7; --faint: #9CC2BC; --faint2: #7FA6A0; --track: #16283A; --row: #0F1D2B;
+  --field: #11202F; --field-border: #24394D; --accent: #2DD4BF; --accent-2: #0D9488; --accent-hi: #99F6E4;
+  --accent-ink: #03201C; --accent-text: #3EE0CB; --chip: rgba(45,212,191,.16); --dim: #134E4A;
+  --liquid-1: #67E8F9; --liquid-2: #0891B2; --good: #86EFAC; --bad: #FCA5A5;
+}
+/* Ruby: near-black velvet and a jewel red. */
+body[data-theme="ruby"] {
+  --bg: #0C0607; --wall: radial-gradient(900px 500px at 0% 0%, rgba(225,29,72,.13), transparent 70%);
+  --card: #170D10; --card-border: #33191F; --card-shadow: 0 0 36px rgba(225,29,72,.08);
+  --ink: #F8E9EC; --faint: #BC9AA2; --faint2: #9C7A83; --track: #2A161B; --row: #1E1013;
+  --field: #221216; --field-border: #3E2229; --accent: #F43F5E; --accent-2: #BE123C; --accent-hi: #FDA4AF;
+  --accent-ink: #22030A; --accent-text: #FB7185; --chip: rgba(244,63,94,.16); --dim: #4C1D27;
+  --liquid-1: #7DD8FB; --liquid-2: #2563EB; --good: #86EFAC; --bad: #FDBA74;
+}
+/* Neon: synthwave, hot pink with cyan water, and cards that glow at the edge. */
+body[data-theme="neon"] {
+  --bg: #0A0614;
+  --wall: radial-gradient(800px 520px at 0% 0%, rgba(255,46,151,.20), transparent 65%),
+          radial-gradient(800px 520px at 100% 100%, rgba(0,229,255,.15), transparent 65%);
+  --card: #130B22; --card-border: #43245F; --card-shadow: 0 0 28px rgba(255,46,151,.16);
+  --ink: #FDF0FF; --faint: #C3A8DC; --faint2: #A088BD; --track: #241640; --row: #1A0F2E;
+  --field: #1D1233; --field-border: #43286A; --accent: #FF2E97; --accent-2: #C2187A; --accent-hi: #FF8AC6;
+  --accent-ink: #24001A; --accent-text: #FF5CAD; --chip: rgba(255,46,151,.16); --dim: #4A1E5E;
+  --liquid-1: #5FF4FF; --liquid-2: #00B3D6; --good: #7CFFB2; --bad: #FFB86B;
+}
+body[data-theme="neon"] .lbl { text-shadow: 0 0 10px rgba(255,46,151,.35); }
 body[data-theme="glass"] {
   --bg: #1A1636;
   --wall: radial-gradient(720px 560px at 6% 8%, #3D7BFF 0%, transparent 62%),
@@ -122,9 +174,9 @@ select.theme { height: 30px; border-radius: 15px; border: 1px solid var(--field-
 select.theme { color-scheme: dark; }
 select.theme option { background: #24213A; color: #F2F0FA; }
 select.theme option:checked { background: #3D3960; }
-body[data-theme="paper"] select.theme { color-scheme: light; }
-body[data-theme="paper"] select.theme option { background: #FFFFFF; color: #1C1A17; }
-body[data-theme="paper"] select.theme option:checked { background: #EDE6DA; }
+:is(body[data-theme="paper"], body[data-theme="sakura"], body[data-theme="matcha"]) select.theme { color-scheme: light; }
+:is(body[data-theme="paper"], body[data-theme="sakura"], body[data-theme="matcha"]) select.theme option { background: #FFFFFF; color: #1C1A17; }
+:is(body[data-theme="paper"], body[data-theme="sakura"], body[data-theme="matcha"]) select.theme option:checked { background: #EDE6DA; }
 
 /* window buttons; the empty parts of the bar move the window */
 .top { cursor: default; }
@@ -187,7 +239,7 @@ body[data-theme="glass"] .round { background: rgba(255,255,255,.92); box-shadow:
 .field:focus { border-color: var(--accent); }
 .field.small { height: 28px; border-radius: 8px; padding: 0 8px; font-size: 13px; }
 input[type="time"].field { color-scheme: dark; }
-body[data-theme="paper"] input[type="time"].field { color-scheme: light; }
+:is(body[data-theme="paper"], body[data-theme="sakura"], body[data-theme="matcha"]) input[type="time"].field { color-scheme: light; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---- grid and cards ---------------------------------------------------------------------- */
@@ -313,7 +365,7 @@ body[data-theme="glass"] .card { -webkit-backdrop-filter: blur(var(--blur)) satu
 .rd-formbtns { display: flex; align-items: center; gap: 8px; margin-top: auto; flex-wrap: wrap; }
 .btn.danger { color: #FF8F8F; border-color: rgba(255, 120, 120, .5); }
 input[type="date"].field { color-scheme: dark; }
-body[data-theme="paper"] input[type="date"].field { color-scheme: light; }
+:is(body[data-theme="paper"], body[data-theme="sakura"], body[data-theme="matcha"]) input[type="date"].field { color-scheme: light; }
 
 /* narrower cards drop the cover first, then the today column */
 @container (max-width: 760px) { .rd-book > .bookcover:not(.blank) { display: none; } .rd-today { width: 180px; } }

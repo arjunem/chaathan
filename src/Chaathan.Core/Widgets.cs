@@ -82,7 +82,7 @@ public static class WidgetCatalog
         return clean.Length > MaxProfileName ? clean[..MaxProfileName].TrimEnd() : clean;
     }
 
-    public static readonly string[] Themes = ["glass", "ember", "ocean", "forest", "paper", "violet", "mono"];
+    public static readonly string[] Themes = ["glass", "ember", "ocean", "forest", "paper", "violet", "mono", "sakura", "matcha", "aurora", "ruby", "neon"];
 
     /// <summary>In their default order.</summary>
     public static readonly IReadOnlyList<WidgetKind> All =
