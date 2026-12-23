@@ -75,19 +75,7 @@ public partial class VitalsWindow : Window
         _rig.ShowPose("stand");
         _rig.ResetFace();
 
-        root.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        root.Arrange(new Rect(root.DesiredSize));
-        root.UpdateLayout();
-
-        // Characters with a separate head show just that; others show all of themselves.
-        var crop = new Rect(root.DesiredSize);
-        if (_rig.Head is { } head)
-        {
-            var bounds = VisualTreeHelper.GetDescendantBounds(head);
-            if (!bounds.IsEmpty)
-                crop = head.TransformToAncestor(root).TransformBounds(bounds);
-        }
-
+        var crop = _rig.FaceArea();
         FaceCrop.Children.Clear();
         FaceCrop.Width = crop.Width;
         FaceCrop.Height = crop.Height;

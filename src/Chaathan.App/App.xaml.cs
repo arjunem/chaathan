@@ -27,6 +27,7 @@ public partial class App : Application
     private CompanionWindow _companion = null!;
     private TaskbarIcon? _tray;
     private VitalsWindow? _vitals;
+    private SideTabWindow? _sideTab;
     private DispatcherTimer? _tick;
     private bool _draining;
     private BluetoothWindow? _bluetooth;
@@ -131,6 +132,7 @@ public partial class App : Application
         _notion.Start();
 
         if (_settings.ShowVitals) ShowVitals(true);
+        if (_settings.ShowSideTab) ShowSideTab(true);
 
         _hotkey = GlobalHotkey.TryRegister(_settings.Dashboard.Hotkey, ShowDashboard, out _hotkeyProblem);
         if (_hotkeyProblem is not null) Log("Dashboard hotkey: " + _hotkeyProblem);
@@ -142,7 +144,7 @@ public partial class App : Application
             Save();
             Enqueue(new Appearance(
                 "Namaskaram! Njan Chaathan. I'll remind you to drink water. " +
-                "Right-click my face near the clock for the dashboard and settings.",
+                "Click the tab on the right edge of the screen for the dashboard, or right-click it for more.",
                 Mood.Laugh, Pose.Walk, BubbleKind.Info));
         }
         Log("Started.");
@@ -155,6 +157,7 @@ public partial class App : Application
         _meetings?.Stop();
         _notion?.Dispose();
         _dashboard?.Close();
+        _sideTab?.Close();
         _hotkey?.Dispose();
         _wakeListener?.Dispose();
         _companion?.Close(); // lets go of the microphone
@@ -199,10 +202,14 @@ public partial class App : Application
         Enqueue(new Appearance(water.PickMessage(_random), water.Mood, water.Pose, BubbleKind.Drink, Requested: true));
     }
 
-    /// <summary>Looks whether a call app (Teams, Meet in a browser, Zoom...) has the microphone.</summary>
+    /// <summary>Looks whether a call app (Teams, Meet in a browser, Zoom...) has the microphone.
+    /// True when the reminders should wait for it.</summary>
     private bool CheckCall()
     {
-        var app = _settings.QuietDuringCalls ? Calls.Find(MicrophoneUsers.Read()) : null;
+        // The side tab hides during any call; the reminders wait only if "quiet during calls" is on.
+        var inCall = _settings.QuietDuringCalls || _sideTab is not null ? Calls.Find(MicrophoneUsers.Read()) : null;
+        if (_sideTab is not null) _sideTab.OnCall = inCall is not null;
+        var app = _settings.QuietDuringCalls ? inCall : null;
         if (app != _onCall)
             Log(app is null ? "Call over: reminders can come again." : $"On a call ({app}): reminders wait.");
         _onCall = app;
@@ -535,6 +542,84 @@ public partial class App : Application
         }
     }
 
+    // ---- side tab ----------------------------------------------------------------------
+
+    private void ShowSideTab(bool show)
+    {
+        if (show)
+        {
+            if (_sideTab is null)
+            {
+                _sideTab = new SideTabWindow(_settings.SideTabPosition) { HiddenFromCapture = _settings.HideFromScreenShare };
+                _sideTab.Clicked += ShowDashboard;
+                _sideTab.Moved += position =>
+                {
+                    _settings.SideTabPosition = position;
+                    Save();
+                };
+                _sideTab.ContextMenu = BuildQuickMenu();
+                DressSideTab();
+                CheckCall(); // hidden at once if a call is on
+            }
+            _sideTab.Refresh(); // shows it, unless something is full screen or a call is on
+        }
+        else
+        {
+            _sideTab?.Close();
+            _sideTab = null;
+        }
+    }
+
+    /// <summary>Gives the side tab its own copy of the current character's face.</summary>
+    private void DressSideTab()
+    {
+        if (_sideTab is null) return;
+        var info = CharacterLibrary.Find(_settings.Character) ?? CharacterLibrary.Find(CharacterLibrary.FallbackName);
+        if (info is null) return;
+        try
+        {
+            _sideTab.SetCharacter(CharacterLibrary.Load(info));
+        }
+        catch (Exception ex)
+        {
+            Log($"Could not show '{info.Name}' on the side tab: {ex.Message}");
+        }
+    }
+
+    /// <summary>The side tab's right-click menu: the everyday actions, without opening the dashboard.</summary>
+    private ContextMenu BuildQuickMenu()
+    {
+        var menu = new ContextMenu();
+        menu.Items.Add(new MenuItem { Header = "Chaathan", IsEnabled = false, FontWeight = FontWeights.Bold });
+        var status = new MenuItem { IsEnabled = false };
+        menu.Items.Add(status);
+        menu.Items.Add(new Separator());
+
+        var dashboard = Item("Open dashboard", ShowDashboard);
+        dashboard.FontWeight = FontWeights.SemiBold;
+        menu.Items.Add(dashboard);
+        menu.Items.Add(Item("Call Chaathan now", ShowWaterPreview));
+        menu.Items.Add(Item("Add a glass of water", _dashboardHost.CountGlass));
+        var pause = Item("Pause for 1 hour", TogglePause);
+        menu.Items.Add(pause);
+        menu.Items.Add(Item("Settings...", ShowSettings));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Hide this tab", () =>
+        {
+            SetSideTab(false);
+            _tray?.ShowNotification("Chaathan", "The side tab is off. Turn it back on in the dashboard: Settings, App.");
+        }));
+
+        menu.Opened += (_, _) =>
+        {
+            var journal = _dashboardHost.Journal;
+            status.Header = $"{ReminderStatus()}  ·  {journal.Glasses(DateOnly.FromDateTime(DateTime.Now))} of {journal.Goals.WaterGlasses} glasses";
+            pause.Header = _engine.IsPaused ? "Resume reminders" : "Pause for 1 hour";
+            dashboard.InputGestureText = _hotkey is null ? "" : Hotkey.Parse(_settings.Dashboard.Hotkey)?.ToString() ?? "";
+        };
+        return menu;
+    }
+
     // ---- characters --------------------------------------------------------------------
 
     private void LoadCharacter(string name)
@@ -648,7 +733,8 @@ public partial class App : Application
                 _meetings.Account, m.LeadMinutes, SettingChoices.MeetingLeads, m.StartingNudge, m.Toast, m.MorningAgenda),
             new AppSettingsView(
                 _settings.Theme.ToString(), SettingChoices.BubbleThemes, StartupRegistration.IsEnabled(), _settings.ShowVitals,
-                _hotkey is null ? "" : Hotkey.Parse(_settings.Dashboard.Hotkey)?.ToString() ?? "", _hotkeyProblem));
+                _hotkey is null ? "" : Hotkey.Parse(_settings.Dashboard.Hotkey)?.ToString() ?? "", _hotkeyProblem,
+                _settings.ShowSideTab));
     }
 
     /// <summary>A setting from the Settings page (already checked against the choices).</summary>
@@ -686,6 +772,7 @@ public partial class App : Application
             case SettingKey.BubbleTheme: SetBubbleTheme((AppTheme)change.Number); break;
             case SettingKey.StartWithWindows: SetStartWithWindows(change.On); break;
             case SettingKey.Vitals: SetVitals(change.On); break;
+            case SettingKey.SideTab: SetSideTab(change.On); break;
             case SettingKey.ShowBluetooth: ShowBluetooth(); break;
             case SettingKey.OpenSettingsFolder: OpenSettingsFolder(); break;
         }
@@ -751,6 +838,7 @@ public partial class App : Application
         _settings.Character = info.Name;
         LoadCharacter(info.Name);
         DressVitals();
+        DressSideTab();
         SettingsChanged();
     }
 
@@ -771,7 +859,12 @@ public partial class App : Application
         SettingsChanged();
     }
 
-    private void SetHideFromScreenShare(bool on) { _settings.HideFromScreenShare = _companion.HiddenFromCapture = on; SettingsChanged(); }
+    private void SetHideFromScreenShare(bool on)
+    {
+        _settings.HideFromScreenShare = _companion.HiddenFromCapture = on;
+        if (_sideTab is not null) _sideTab.HiddenFromCapture = on;
+        SettingsChanged();
+    }
 
     private void SetMeetingLead(int minutes) { _settings.Meetings.LeadMinutes = minutes; SettingsChanged(); }
 
@@ -807,6 +900,13 @@ public partial class App : Application
     {
         _settings.ShowVitals = on;
         ShowVitals(on);
+        SettingsChanged();
+    }
+
+    private void SetSideTab(bool on)
+    {
+        _settings.ShowSideTab = on;
+        ShowSideTab(on);
         SettingsChanged();
     }
 
