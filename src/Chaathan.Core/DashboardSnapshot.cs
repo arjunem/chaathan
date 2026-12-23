@@ -62,7 +62,14 @@ public sealed record ReadingView(int Minutes, int Pages, string GoalBy, int Goal
     BookView? Book, IReadOnlyList<ShelfBook> Shelf, IReadOnlyList<ShelfBook> Finished,
     int Position = 0, int Count = 0, ShelfBook? Prev = null, ShelfBook? Next = null);
 public sealed record NoteView(string Id, string Text, bool Done);
-public sealed record HabitView(string Id, string Name, bool Done, int Streak, string? At);
+/// <summary>A habit with its last seven days, oldest first.</summary>
+/// <param name="Days">The days of the week it runs on, 0 = Sunday, as the page counts them.</param>
+/// <param name="Due">Whether it runs today.</param>
+/// <param name="WeekDone">Of the last seven days it ran on, how many it was done.</param>
+public sealed record HabitView(string Id, string Name, bool Done, int Streak, string? At,
+    IReadOnlyList<int> Days, bool Due, IReadOnlyList<HabitDayView> Week, int WeekDone, int WeekDue);
+/// <param name="Due">False on the habit's days off: nothing to tick.</param>
+public sealed record HabitDayView(string Date, string Day, bool Due, bool Done, bool IsToday);
 public sealed record MeetingView(string Id, string Subject, string Time, string EndTime, bool AllDay, string? Where,
     bool CanJoin, bool Past, bool Live);
 public sealed record MeetingsView(string State, string? Message, string? Account, string? Updated,
@@ -123,7 +130,13 @@ public sealed partial record DashboardSnapshot(
             .ToList();
 
         var habits = j.LiveHabits
-            .Select(h => new HabitView(h.Id.ToString(), h.Name, j.IsDone(h, today), j.Streak(h, today), h.At?.ToString("HH:mm", Inv)))
+            .Select(h =>
+            {
+                var days = week.Select(d => new HabitDayView(Iso(d), Letter(d), Journal.IsDue(h, d), j.IsDone(h, d), d == today)).ToList();
+                return new HabitView(h.Id.ToString(), h.Name, j.IsDone(h, today), j.Streak(h, today), h.At?.ToString("HH:mm", Inv),
+                    [.. Journal.MondayFirst.Where(h.Days.Contains).Select(d => (int)d)], Journal.IsDue(h, today),
+                    days, days.Count(d => d.Due && d.Done), days.Count(d => d.Due));
+            })
             .ToList();
 
         // Waking hours, 06:00 to 23:00, for the ring on the date card.
@@ -210,7 +223,7 @@ public sealed partial record DashboardSnapshot(
             day == today, future, future ? null : (int)Math.Round(j.DayScore(day) * 100),
             j.Glasses(day), goals.WaterGlasses, night?.Bed?.ToString("HH:mm", Inv), night?.Wake?.ToString("HH:mm", Inv), night?.Hours, goals.SleepHours,
             j.ReadingMinutes(day), j.ReadingPages(day), byPages ? "pages" : "minutes", byPages ? goals.ReadingPages : goals.ReadingMinutes, books,
-            future ? [] : [.. j.LiveHabits.Select(h => new DayHabitView(h.Name, j.IsDone(h, day)))],
+            future ? [] : [.. j.DueHabits(day).Select(h => new DayHabitView(h.Name, j.IsDone(h, day)))],
             notesDone, notesAdded, state, meetings,
             -gap < CommandResult.DayRange ? Iso(day.AddDays(-1)) : null,
             gap < CommandResult.DayRange ? Iso(day.AddDays(1)) : null);

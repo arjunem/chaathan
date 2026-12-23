@@ -498,9 +498,20 @@ button.hs:hover b { color: var(--accent-text, var(--accent)); }
 .habit { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--row); }
 .habit .line { display: flex; align-items: center; gap: 12px; }
 .habit .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.habit .streak { font: 600 15px var(--display); color: var(--accent-text); }
-.habit .thin { height: 4px; border-radius: 2px; background: var(--track); }
-.habit .thin span { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.habit .streak { font: 600 12px var(--font); color: var(--accent-text); white-space: nowrap; }
+.habit.resting .name { color: var(--faint); }
+.hb-offtoday { width: 24px; flex: none; text-align: center; font-size: 11px; color: var(--faint2); }
+/* the last seven days: filled = done, ring = missed, faint = a day off */
+.hb-week { display: flex; align-items: center; gap: 4px; }
+.hb-day { width: 24px; height: 24px; flex: none; border-radius: 12px; display: grid; place-items: center; padding: 0;
+  font: 600 10px var(--font); color: var(--faint); background: none; border: 1.5px solid var(--field-border); cursor: pointer; }
+.hb-day:hover { border-color: var(--accent); color: var(--ink); }
+.hb-day.done { background: var(--accent); border-color: var(--accent); color: #14110A; }
+.hb-day.off { border: none; color: var(--faint2); opacity: .45; cursor: default; }
+.hb-day.today { box-shadow: 0 0 0 2px var(--card, #111), 0 0 0 3.5px var(--accent-text); }
+.hb-count { margin-left: auto; font: 600 12px var(--font); color: var(--faint); }
+.hb-days { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.hb-pill { --c: var(--accent); width: 30px; height: 30px; border-radius: 9px; font-size: 12px; }
 .habit .tools { gap: 4px; opacity: 0; }
 .habit:hover .tools, .habit .tools:focus-within { opacity: 1; }
 .mini { border: none; background: none; color: var(--faint); cursor: pointer; width: 26px; height: 26px; border-radius: 13px; }

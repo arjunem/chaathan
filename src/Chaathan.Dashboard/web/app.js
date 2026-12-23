@@ -466,26 +466,46 @@
         <div class="rd-divider" aria-hidden="true"></div>${readingToday(r)}</section>`;
     },
 
+    // Each habit shows its last seven days: tap a day to tick it or untick it, so a missed tick can
+    // be fixed. Days it doesn't run on are greyed out and don't break the streak.
     habits(s) {
       const items = s.habits.map((h) => {
         if (S.editing === 'habit-' + h.id) {
+          const draft = S.habitDays || h.days;
+          const pills = DAYS_M.map((d) => {
+            const on = draft.includes(d);
+            return `<button class="kn-pill hb-pill${on ? ' on' : ''}" aria-pressed="${on}" data-act="habit.dayset" data-v="${d}" aria-label="${DAY_NAME[d]}">${DAY_LETTER[d]}</button>`;
+          }).join('');
           return `<div class="habit"><div class="line">
             ${editBox('habit-name', h.name, `maxlength="60" aria-label="Habit name" data-enter="habit.save" data-id="${esc(h.id)}" style="flex:1"`)}
             <input class="field small" type="time" data-key="habit-at" value="${esc(h.at || '')}" aria-label="Time on the week calendar" title="Show on the week calendar at">
-          </div><div class="line">
+          </div>
+          <div class="hb-days"><span class="muted">Runs on</span>${pills}</div>
+          <div class="line">
             <button class="btn small primary" data-act="habit.save" data-id="${esc(h.id)}">Save</button>
             <button class="btn small" data-act="cancel">Cancel</button>
             <button class="btn small" data-act="habit.delete" data-id="${esc(h.id)}" style="margin-left:auto">Delete</button>
           </div></div>`;
         }
-        return `<div class="habit"><div class="line">
-            ${check(h.done, 'habit.toggle', h.id, (h.done ? 'Not done: ' : 'Done: ') + h.name)}
+        const days = h.week.map((d) => {
+          const when = `${DAY_NAME[new Date(d.date + 'T12:00').getDay()]}${d.isToday ? ' (today)' : ''}`;
+          if (!d.due) return `<span class="hb-day off${d.isToday ? ' today' : ''}" title="${esc(when)}: day off">${esc(d.day)}</span>`;
+          return `<button class="hb-day${d.done ? ' done' : ''}${d.isToday ? ' today' : ''}" data-act="habit.toggle" data-id="${esc(h.id)}" data-v="${esc(d.date)}"
+            aria-pressed="${d.done}" aria-label="${esc(h.name)}, ${esc(when)}: ${d.done ? 'done' : 'not done'}" title="${esc(when)}: ${d.done ? 'done' : 'not done'}">${esc(d.day)}</button>`;
+        }).join('');
+        const streak = h.streak > 0 ? `<span class="streak" title="Days in a row it was done, not counting its days off">${h.streak}-day streak</span>` : '';
+        const lead = h.due ? check(h.done, 'habit.toggle', h.id, (h.done ? 'Not done: ' : 'Done: ') + h.name)
+          : '<span class="hb-offtoday" title="Not one of its days">off</span>';
+        return `<div class="habit${h.due ? '' : ' resting'}"><div class="line">
+            ${lead}
             <span class="name" title="${esc(h.name)}">${esc(h.name)}${h.at ? ` <span class="muted">· ${esc(h.at)}</span>` : ''}</span>
             <span class="tools"><button class="shelfbook" data-act="edit" data-v="habit-${esc(h.id)}" aria-label="Edit ${esc(h.name)}">✎</button></span>
-            <span class="streak" title="Days in a row">${h.streak}</span></div>
-          <div class="thin"><span style="width:${clamp(h.streak / 30, 0, 1) * 100}%"></span></div></div>`;
+            ${streak}</div>
+          <div class="hb-week">${days}<span class="hb-count" title="Done on ${h.weekDone} of the ${h.weekDue} days it ran in the last 7 days">${h.weekDone}/${h.weekDue}</span></div></div>`;
       }).join('');
-      return `<section class="card">${head('loop', 'Habits', 'streak')}
+      const due = s.habits.filter((h) => h.due), done = due.filter((h) => h.done).length;
+      const summary = due.length ? `<span title="Habits done today, of those that run today. They make up a quarter of the day's score.">today ${done}/${due.length}</span>` : '';
+      return `<section class="card">${head('loop', 'Habits', summary)}
         <div class="scroll" data-scroll="habits" style="display:flex;flex-direction:column;gap:8px">${items || '<div class="empty">No habits yet.</div>'}</div>
         <div class="add"><input class="field" data-key="habit-new" data-enter="habit.add" maxlength="60" placeholder="Add a habit" aria-label="New habit"></div></section>`;
     },
@@ -1167,12 +1187,19 @@
     },
     'note.toggle': (d) => post('note.toggle', { id: d.id }),
     'note.delete': (d) => post('note.delete', { id: d.id }),
-    'habit.toggle': (d) => post('habit.toggle', { id: d.id }),
-    'habit.delete': (d) => { S.editing = null; post('habit.delete', { id: d.id }); },
+    'habit.toggle': (d) => post('habit.toggle', d.v ? { id: d.id, date: d.v } : { id: d.id }),
+    'habit.delete': (d) => { S.editing = null; S.habitDays = null; post('habit.delete', { id: d.id }); },
+    'habit.dayset': (d) => {
+      const h = S.snap.habits.find((x) => 'habit-' + x.id === S.editing); if (!h) return;
+      const v = Number(d.v), now = S.habitDays || h.days;
+      const next = now.includes(v) ? now.filter((x) => x !== v) : [...now, v];
+      if (next.length) { S.habitDays = next; render(); } // it needs at least one day
+    },
     'habit.save': (d) => {
       post('habit.rename', { id: d.id, name: val('habit-name') });
       post('habit.time', { id: d.id, at: val('habit-at') });
-      S.editing = null; render();
+      if (S.habitDays) post('habit.days', { id: d.id, days: S.habitDays });
+      S.editing = null; S.habitDays = null; render();
     },
     'book.save': () => {
       const title = val('bk-title').trim();
@@ -1238,8 +1265,8 @@
     'kn.day': (d) => { S.calDay = d.v; render(); },
     'learning.calendar': () => post('learning.calendar', { on: !S.snap.knowledge.inCalendar }),
     area: (d) => post('area.set', { index: Number(d.i), score: Number(d.v) }),
-    edit: (d) => { S.editing = d.v; S.focus = { 'goal-water': 'goal-water', 'goal-sleep': 'goal-sleep', 'goal-reading': 'goal-reading', 'sleep-hours': 'sleep-hours', 'book-new': 'bk-title', 'book-edit': 'bk-title' }[d.v] || (d.v.startsWith('habit-') ? 'habit-name' : null); render(); },
-    cancel: () => { S.editing = null; S.confirm = null; render(); },
+    edit: (d) => { S.editing = d.v; S.habitDays = null; S.focus = { 'goal-water': 'goal-water', 'goal-sleep': 'goal-sleep', 'goal-reading': 'goal-reading', 'sleep-hours': 'sleep-hours', 'book-new': 'bk-title', 'book-edit': 'bk-title' }[d.v] || (d.v.startsWith('habit-') ? 'habit-name' : null); render(); },
+    cancel: () => { S.editing = null; S.confirm = null; S.habitDays = null; render(); },
     hide: (d) => setLayout(S.snap.widgets.map((w) => (w.id === d.id ? { ...w, visible: false } : w))),
     show: (d) => setLayout(S.snap.widgets.map((w) => (w.id === d.id ? { ...w, visible: true } : w))),
     move: (d) => move(d.id, Number(d.v)),

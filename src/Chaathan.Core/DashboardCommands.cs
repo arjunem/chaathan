@@ -90,7 +90,8 @@ public static class DashboardCommands
                 "note.delete" => Changed(Id(m) is { } id && journal.DeleteNote(c, id)),
 
                 "habit.add" => Changed(journal.AddHabit(c, Str(m, "name") ?? "") is not null),
-                "habit.toggle" => Changed(Id(m) is { } id && journal.ToggleHabit(c, id, c.Today)),
+                "habit.toggle" => Changed(Id(m) is { } id && HabitDate(m, c) is { } day && journal.ToggleHabit(c, id, day)),
+                "habit.days" => Changed(Id(m) is { } id && Days(m) is { } days && journal.SetHabitDays(c, id, days)),
                 "habit.rename" => Changed(Id(m) is { } id && journal.RenameHabit(c, id, Str(m, "name") ?? "")),
                 "habit.delete" => Changed(Id(m) is { } id && journal.DeleteHabit(c, id)),
                 "habit.time" => Changed(HabitTime(m, journal, c)),
@@ -281,6 +282,15 @@ public static class DashboardCommands
         g.UpdatedAt = c.Utc;
         g.DeviceId = c.DeviceId;
         return true;
+    }
+
+    /// <summary>The day a habit tick is for: today when not given, or one of the six days before
+    /// (the week strip fixes a missed day); never a day still to come.</summary>
+    private static DateOnly? HabitDate(JsonElement m, Change c)
+    {
+        if (Str(m, "date") is not { } text) return c.Today;
+        if (!DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) return null;
+        return day <= c.Today && day >= c.Today.AddDays(-6) ? day : null;
     }
 
     private static bool HabitTime(JsonElement m, Journal j, Change c)

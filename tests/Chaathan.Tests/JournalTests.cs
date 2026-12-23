@@ -149,6 +149,36 @@ public sealed class JournalTests : IDisposable
     }
 
     [Fact]
+    public void A_habits_days_off_neither_break_nor_add_to_its_streak()
+    {
+        var j = new Journal();
+        var habit = j.LiveHabits.First(h => !h.TicksWithReading);
+        Assert.True(j.SetHabitDays(At(Noon), habit.Id, Journal.Weekdays));
+        Assert.False(j.SetHabitDays(At(Noon), habit.Id, Journal.Weekdays)); // no change
+        Assert.False(j.SetHabitDays(At(Noon), habit.Id, [])); // it needs a day
+
+        // Today is Friday the 18th: tick Mon-Thu this week and last Friday; the weekend between is off.
+        foreach (var back in new[] { 1, 2, 3, 4, 7 })
+            j.ToggleHabit(At(Noon.AddDays(-back)), habit.Id, Today.AddDays(-back));
+
+        Assert.Equal(5, j.Streak(habit, Today));
+        Assert.DoesNotContain(habit, j.DueHabits(Today.AddDays(1))); // Saturday
+        Assert.Contains(habit, j.DueHabits(Today));
+    }
+
+    [Fact]
+    public void The_day_score_counts_only_the_habits_that_ran_that_day()
+    {
+        var j = new Journal();
+        foreach (var h in j.LiveHabits.ToList())
+            j.SetHabitDays(At(Noon), h.Id, [DayOfWeek.Monday]);
+        var saturday = Today.AddDays(1);
+        j.AddWater(At(Noon.AddDays(1)), 8);
+        // No habit runs on Saturday, so they aren't a part of its score: water alone is 1 of 3 parts.
+        Assert.Equal(Math.Round(1 / 3.0, 4), j.DayScore(saturday));
+    }
+
+    [Fact]
     public void Read_before_bed_ticks_itself_when_reading_is_logged_but_can_be_unticked()
     {
         var j = new Journal();

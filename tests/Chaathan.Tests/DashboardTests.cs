@@ -239,6 +239,25 @@ public sealed class DashboardTests
     }
 
     [Fact]
+    public void A_habit_can_be_ticked_for_the_last_seven_days_only()
+    {
+        var (j, s) = (new Journal(), new DashboardSettings());
+        var habit = j.LiveHabits.First(h => !h.TicksWithReading);
+        string Day(int back) => Today.AddDays(-back).ToString("yyyy-MM-dd");
+
+        Assert.Equal(CommandEffect.Journal, Send(j, s, new { type = "habit.toggle", id = habit.Id.ToString(), date = Day(1) }).Effect);
+        Assert.True(j.IsDone(habit, Today.AddDays(-1)));
+        Assert.Equal(CommandEffect.Journal, Send(j, s, new { type = "habit.toggle", id = habit.Id.ToString() }).Effect);
+        Assert.True(j.IsDone(habit, Today));
+        Assert.Equal(CommandEffect.None, Send(j, s, new { type = "habit.toggle", id = habit.Id.ToString(), date = Day(7) }).Effect);
+        Assert.Equal(CommandEffect.None, Send(j, s, new { type = "habit.toggle", id = habit.Id.ToString(), date = Day(-1) }).Effect);
+
+        Assert.Equal(CommandEffect.Journal, Send(j, s, new { type = "habit.days", id = habit.Id.ToString(), days = new[] { 1, 2, 3, 4, 5 } }).Effect);
+        Assert.Equal(CommandEffect.None, Send(j, s, new { type = "habit.days", id = habit.Id.ToString(), days = Array.Empty<int>() }).Effect);
+        Assert.Equal(Journal.Weekdays, habit.Days);
+    }
+
+    [Fact]
     public void Sleep_hours_command_logs_the_night()
     {
         var (j, s) = (new Journal(), new DashboardSettings());

@@ -459,6 +459,23 @@ public sealed partial class Journal
         return true;
     }
 
+    /// <summary>Whether the habit runs on that day of the week; on its days off it can't be missed.</summary>
+    public static bool IsDue(Habit habit, DateOnly date) => habit.Days.Contains(date.DayOfWeek);
+
+    /// <summary>The habits that run on that day.</summary>
+    public IEnumerable<Habit> DueHabits(DateOnly date) => LiveHabits.Where(h => IsDue(h, date));
+
+    /// <summary>Sets the days the habit runs on; it needs at least one.</summary>
+    public bool SetHabitDays(Change c, Guid id, IReadOnlyCollection<DayOfWeek> days)
+    {
+        if (days.Count == 0 || LiveHabits.FirstOrDefault(h => h.Id == id) is not { } habit) return false;
+        var ordered = MondayFirst.Where(days.Contains).ToList();
+        if (ordered.Count == habit.Days.Distinct().Count() && ordered.All(habit.Days.Contains)) return false;
+        habit.Days = ordered;
+        habit.Touch(c);
+        return true;
+    }
+
     public bool IsDone(Habit habit, DateOnly date)
     {
         var tick = HabitTicks.FirstOrDefault(t => t.HabitId == habit.Id && t.Date == date);
@@ -480,15 +497,18 @@ public sealed partial class Journal
         return true;
     }
 
-    /// <summary>Days in a row the habit was done, ending today, or yesterday while today is still open.</summary>
+    /// <summary>The habit's days in a row done, ending today, or yesterday while today is still open.
+    /// Its days off are stepped over: they neither add to the streak nor break it.</summary>
     public int Streak(Habit habit, DateOnly today)
     {
-        var day = IsDone(habit, today) ? today : today.AddDays(-1);
+        if (habit.Days.Count == 0) return 0;
+        var day = IsDue(habit, today) && !IsDone(habit, today) ? today.AddDays(-1) : today;
         var count = 0;
-        while (count < KeepDays && IsDone(habit, day))
+        for (var i = 0; i < KeepDays; i++, day = day.AddDays(-1))
         {
+            if (!IsDue(habit, day)) continue;
+            if (!IsDone(habit, day)) break;
             count++;
-            day = day.AddDays(-1);
         }
         return count;
     }
@@ -538,10 +558,10 @@ public sealed partial class Journal
     // ---- scores -----------------------------------------------------------------------------
 
     /// <summary>How much of the day's goals were met, 0 to 1: water, sleep and reading against
-    /// the goals and the share of habits done, each weighing the same.</summary>
+    /// the goals and the share of that day's habits done, each weighing the same.</summary>
     public double DayScore(DateOnly date)
     {
-        var habits = LiveHabits.ToList();
+        var habits = DueHabits(date).ToList();
         var parts = new List<double>
         {
             Part(Glasses(date), Goals.WaterGlasses),

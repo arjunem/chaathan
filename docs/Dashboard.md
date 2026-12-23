@@ -53,7 +53,7 @@ Year, six other themes and the widget edit mode.
 | | Water (glasses vs goal, −/+) | 1×1, 2×1, 2×2 |
 | | Sleep (bed and wake time, or hours typed in; week bars) | 1×1, 2×1, 2×2 |
 | | Reading (books, pages, minutes) | 2×1, 2×2 |
-| | Habits (ticks and streaks) | 1×2, 2×1, 2×2 |
+| | Habits (the last 7 days per habit, streaks, days off) | 1×2, 2×1, 2×2 |
 | Week | Week calendar (Google meetings and habits that have a time) | 4×2, 3×2 |
 | | The week in numbers | 4×1, 2×2 |
 | Knowledge | Today's sessions (timeline with ✓) | 1×2, 2×2, 1×1 |
@@ -118,7 +118,9 @@ The page sends these to C#:
   `book.pick {id}`, `book.finish {id}` and `book.delete {id}`.
   `goals.set` takes `readingBy` (`minutes` or `pages`), `reading` (minutes) and `readingPages`.
 - **Notes:** `note.add {text}`, `note.toggle {id}` and `note.delete {id}`.
-- **Habits:** `habit.add {name}`, `habit.toggle {id}`, `habit.rename {id, name}` and `habit.delete {id}`.
+- **Habits:** `habit.add {name}`, `habit.toggle {id, date?}` (today, or one of the 6 days before), `habit.days {id, days}`
+  (0 = Sunday; at least one), `habit.rename {id, name}` and `habit.delete {id}`. A habit's days off don't break its
+  streak and leave it out of that day's score, the weekly "Habits done" and the Notion daily log.
 - **Life areas:** `area.set {index, score}` and `area.rename {index, name}`.
 - **Meetings and week:** `meeting.join {id}` and `week.show {offset}`, which reads that week's meetings.
 - **One day:** `day.show {date}` opens a day's details ("yyyy-MM-dd", at most a year from today) and

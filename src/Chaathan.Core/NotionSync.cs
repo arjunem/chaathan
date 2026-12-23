@@ -366,13 +366,14 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
             for (var d = today.AddDays(-DailyDays + 1); d <= today; d = d.AddDays(1))
             {
                 var sleep = journal.SleepOn(d)?.Hours;
-                var done = habits.Count(h => journal.IsDone(h, d));
+                var due = habits.Where(h => Journal.IsDue(h, d)).ToList(); // a habit's days off don't count
+                var done = due.Count(h => journal.IsDone(h, d));
                 double water = journal.Glasses(d), minutes = journal.ReadingMinutes(d), pages = journal.ReadingPages(d);
                 if (water + minutes + pages + done == 0 && sleep is null) continue;
 
                 var date = d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                 var score = journal.DayScore(d);
-                var fingerprint = string.Join('|', SystemName, water, minutes, pages, sleep, done, habits.Count, score);
+                var fingerprint = string.Join('|', SystemName, water, minutes, pages, sleep, done, due.Count, score);
                 if (state.Days.TryGetValue(date, out var last) && last == fingerprint && dayRows.ContainsKey(d)) continue;
                 days.Add(new DayPush(date, dayRows.GetValueOrDefault(d), new JsonObject
                 {
@@ -383,7 +384,7 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
                     ["Reading pages"] = NotionProps.Number(pages),
                     ["Sleep hours"] = NotionProps.Number(sleep),
                     ["Habits done"] = NotionProps.Number(done),
-                    ["Habits total"] = NotionProps.Number(habits.Count),
+                    ["Habits total"] = NotionProps.Number(due.Count),
                     ["Day score"] = NotionProps.Number(score),
                     ["Device"] = NotionProps.Rich(deviceId),
                     ["System"] = NotionProps.Rich(SystemName),

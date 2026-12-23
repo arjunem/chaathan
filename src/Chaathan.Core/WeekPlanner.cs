@@ -76,8 +76,8 @@ public static class WeekStats
             SleepPerNight: nights.Count == 0 ? null : Math.Round(nights.Average(), 1),
             ReadingMinutes: days.Sum(journal.ReadingMinutes),
             ReadingPages: days.Sum(journal.ReadingPages),
-            HabitsPercent: days.Count == 0 || habits.Count == 0 ? null
-                : (int)Math.Round(100.0 * days.Sum(d => habits.Count(h => journal.IsDone(h, d))) / (days.Count * habits.Count)),
+            HabitsPercent: days.Sum(d => habits.Count(h => Journal.IsDue(h, d))) is var due && due == 0 ? null
+                : (int)Math.Round(100.0 * days.Sum(d => habits.Count(h => Journal.IsDue(h, d) && journal.IsDone(h, d))) / due),
             MeetingHours: meetings is null ? null : Math.Round(meetings
                 .Where(m => m.NeedsReminder)
                 .Sum(m => Math.Max(0, ((m.End < weekTo ? m.End : weekTo) - (m.Start > weekFrom ? m.Start : weekFrom)).TotalHours)), 1),
