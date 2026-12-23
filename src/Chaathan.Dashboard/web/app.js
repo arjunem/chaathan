@@ -1131,13 +1131,20 @@
   // The page only shows and asks: the app checks every value and applies it the way the tray menu does.
   // The Notion token never comes here: the app reads it from the clipboard itself.
 
-  const SETTINGS_GROUPS = [['reminders', 'Reminders', ICON.drop], ['notion', 'Notion', '<b aria-hidden="true">N</b>']];
+  const FACE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></svg>';
+  const SETTINGS_GROUPS = [['reminders', 'Reminders', ICON.drop], ['character', 'Character', FACE], ['meetings', 'Meetings', ICON.cal],
+    ['notion', 'Notion', '<b aria-hidden="true">N</b>'], ['app', 'App', ICON.grid]];
 
   function settingsPanel(s, entering) {
     if (!S.settings) return '';
     const nav = SETTINGS_GROUPS.map(([id, name, icon]) => `<button class="sp-group${S.settings === id ? ' on' : ''}" data-act="settings.group" data-v="${id}"
         aria-current="${S.settings === id}"><span class="chip" aria-hidden="true">${icon}</span>${name}</button>`).join('');
-    const body = S.settings === 'notion' ? notionSettings(s.notion) : reminderSettings(s.settingsPage && s.settingsPage.reminders);
+    const p = s.settingsPage || {};
+    const body = S.settings === 'notion' ? notionSettings(s.notion)
+      : S.settings === 'character' ? characterSettings(p.character, s.look)
+      : S.settings === 'meetings' ? meetingSettings(p.meetings)
+      : S.settings === 'app' ? appSettings(p.app)
+      : reminderSettings(p.reminders);
     return `<div class="ds-back${entering ? ' enter' : ''}" data-act="settings.close"></div>
       <section class="card ds sp${entering ? ' enter' : ''}" role="dialog" aria-modal="true" aria-label="Settings">
         <nav class="sp-nav" aria-label="Settings groups"><h2>Settings</h2>${nav}</nav>
@@ -1151,6 +1158,9 @@
   const spStatus = (text, good) => `<span class="sp-status"><i class="${good ? 'on' : ''}"></i>${esc(text)}</span>`;
   const spSwitch = (key, on, label, disabled) => `<button class="sp-sw${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-label="${label}"
       data-act="setting" data-k="${key}" data-on="${!on}"${disabled ? ' disabled' : ''}></button>`;
+  const spWords = (key, value, list, label) => `<div class="seg" role="group" aria-label="${label}">${list.map((t) =>
+      `<button class="${t === value ? 'on' : ''}" aria-pressed="${t === value}" data-act="setting" data-k="${key}" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
+  const spButton = (action, label, primary) => `<button class="btn${primary ? ' primary' : ''}" data-act="setting.do" data-v="${action}">${label}</button>`;
   const spChoices = (key, value, list, label, name) => `<div class="seg" role="group" aria-label="${label}">${list.map((n) =>
       `<button class="${n === value ? 'on' : ''}" aria-pressed="${n === value}" data-act="setting" data-k="${key}" data-n="${n}">${name(n)}</button>`).join('')}</div>`;
 
@@ -1166,6 +1176,64 @@
       spRow('Wait while I\'m on a call', spNote('Teams, Google Meet, Zoom and the like: he waits while one of them has the microphone.'),
         spSwitch('calls', r.quietDuringCalls, 'Wait while I am on a call')) +
       spRow('Battery alert', spNote('For your Bluetooth devices.'), spChoices('battery', r.batteryAlert, r.batteryAlerts, 'Battery alert', (n) => n === 0 ? 'Off' : `${n}%`));
+  }
+
+  function characterSettings(c, look) {
+    if (!c) return spHead('Character', 'Not available right now.');
+    const options = c.characters.map((n) => `<option value="${esc(n)}"${n === c.character ? ' selected' : ''}>${esc(n)}</option>`).join('');
+    return spHead('Character', 'Who walks in, from where, and how he behaves.') +
+      `<div class="sp-lbl">You</div>` +
+      spRow('Your name', spNote('How Chaathan greets you on the dashboard.'),
+        `<div class="sp-btns"><input class="field" data-key="sp-name" data-enter="profile" maxlength="40" value="${esc((look && look.profileName) || '')}"
+          aria-label="Your name" placeholder="Your name" style="width:180px">
+        <button class="btn" data-act="profile.save">Save</button></div>`) +
+      `<div class="sp-lbl">Him</div>` +
+      spRow('Character', spNote(c.presenting ? 'He is on screen now: change him once he has walked off.' : 'From the Characters folder and your own.'),
+        `<select class="field" data-change="setting.text" data-k="character" aria-label="Character"${c.presenting ? ' disabled' : ''}>${options}</select>`) +
+      spRow('Comes from', spNote('The side of the screen he walks in from.'), spWords('side', c.comeFrom, c.sides, 'Comes from')) +
+      spRow('Stops at', spNote('How far from the edge he stops.'), spChoices('stop', c.stopAt, c.stopPercents, 'Stops at', (n) => `${n}%`)) +
+      spRow('Size', spNote('How big he is drawn.'), spWords('size', c.size, c.sizes, 'Size')) +
+      `<div class="sp-lbl">Sound and voice</div>` +
+      spRow('Sound', spNote('His sounds as he comes and goes.'), spSwitch('sound', c.sound, 'Sound')) +
+      spRow('Answer by voice', spNote('Answer him out loud (“yes”, “next time”, “join”) while his bubble waits.'), spSwitch('voice', c.voiceAnswers, 'Answer by voice')) +
+      spRow('Listen for “Chaathan dashboard”', spNote('Keeps the microphone open (offline) for these two words. Off unless you turn it on.'),
+        spSwitch('wake', c.wakeWord, 'Listen for Chaathan dashboard')) +
+      `<div class="sp-lbl">Privacy</div>` +
+      spRow('Hide me from screen sharing', spNote('Screen sharing, screenshots and recordings leave him out. Turn off to record him.'),
+        spSwitch('hideCapture', c.hideFromScreenShare, 'Hide me from screen sharing')) +
+      spRow('My characters', spNote('Put your own character files here.'), spButton('charactersFolder', 'Open folder'));
+  }
+
+  function meetingSettings(m) {
+    if (!m) return spHead('Meetings', 'Not available right now.');
+    const status = { setup: 'Google Calendar is not set up', signedOut: 'Not signed in', signingIn: 'Signing in…' }[m.state]
+      || (m.account ? `Signed in as ${m.account}` : 'Signed in');
+    const account = m.state === 'setup' ? spButton('meetingsAccount', 'Set up…', true)
+      : m.state === 'signedOut' ? spButton('meetingsAccount', 'Sign in to Google', true)
+      : spButton('meetingsAccount', 'Manage account…');
+    return spHead('Meetings', 'Your Google Calendar, read only: reminders before meetings and a morning agenda.') +
+      `<div class="sp-lbl">Calendar</div>` +
+      spRow('Google Calendar', spStatus(status, m.state === 'ready'), `<div class="sp-btns">${spButton('meetings', 'Show meetings')}${account}</div>`) +
+      `<div class="sp-lbl">Reminders</div>` +
+      spRow('Remind me', spNote('Before each meeting.'), spChoices('meetLead', m.lead, m.leads, 'Remind me before a meeting', (n) => n === 0 ? 'Off' : `${n} min`)) +
+      spRow('Nudge again when it starts', spNote('He comes back, running, as the meeting starts if you haven’t joined.'), spSwitch('meetNudge', m.nudge, 'Nudge again when it starts')) +
+      spRow('Windows notification', spNote('A Windows notification too. It comes even while Chaathan is paused.'), spSwitch('meetToast', m.toast, 'Windows notification')) +
+      spRow('Morning agenda', spNote('Once each morning, he tells you what’s on today.'), spSwitch('meetAgenda', m.agenda, 'Morning agenda'));
+  }
+
+  function appSettings(a) {
+    if (!a) return spHead('App', 'Not available right now.');
+    return spHead('App', 'Chaathan on this PC.') +
+      `<div class="sp-lbl">Look</div>` +
+      spRow('Speech bubbles', spNote('The colours of his speech bubbles. The dashboard’s own theme is in the top bar.'),
+        spWords('bubbles', a.bubbleTheme, a.bubbleThemes, 'Speech bubbles')) +
+      spRow('Vitals widget', spNote('Your PC’s CPU and memory use in a small desktop widget.'), spSwitch('vitals', a.vitals, 'Vitals widget')) +
+      `<div class="sp-lbl">Windows</div>` +
+      spRow('Start with Windows', spNote('Chaathan starts when you sign in.'), spSwitch('startup', a.startWithWindows, 'Start with Windows')) +
+      spRow('Dashboard hotkey', a.hotkeyProblem ? spStatus(`Not set: ${a.hotkeyProblem}`, false) : spNote('Opens the dashboard from anywhere. Change it in settings.json.'),
+        `<span class="sp-key">${esc(a.hotkey || 'None')}</span>`) +
+      spRow('Bluetooth devices', spNote('Your connected Bluetooth devices, with their battery and status.'), spButton('bluetooth', 'Open…')) +
+      spRow('Settings folder', spNote('Your settings, journal and logs.'), spButton('settingsFolder', 'Open folder'));
   }
 
   function notionSettings(n) {
@@ -1316,6 +1384,7 @@
       <div class="tools">${tools}
         <button class="btn edit${S.edit ? ' primary' : ''}" data-act="editmode"${S.edit ? '' : ' title="Edit widgets" aria-label="Edit widgets"'}>${S.edit ? 'Done' : `${ICON.pen}<span class="txt">Edit widgets</span>`}</button>
         ${notionButton(s.notion)}
+        <button class="btn icon" data-act="chaathan.call" aria-label="Call Chaathan now" title="Call Chaathan now">${FACE}</button>
         <button class="btn icon${S.settings ? ' primary' : ''}" data-act="settings.open" aria-label="Settings" title="Settings">${ICON.gear}</button>
         <span class="who"><span class="clock">${esc(s.clock)}</span></span>
         <div class="winbtns">
@@ -1622,10 +1691,13 @@
     },
     'notion.open': (d) => post('notion.open', { id: d.id }),
     'notion.sync': () => post('notion.sync'),
+    'chaathan.call': () => post('chaathan.call'),
     'settings.open': () => { S.settings = S.settings ? null : 'reminders'; S.confirm = null; render(); },
     'settings.close': () => { S.settings = null; S.confirm = null; render(); },
     'settings.group': (d) => { S.settings = d.v; S.confirm = null; render(); },
-    setting: (d) => post('setting.set', d.n !== undefined ? { key: d.k, value: Number(d.n) } : { key: d.k, on: d.on === 'true' }),
+    setting: (d) => post('setting.set', d.n !== undefined ? { key: d.k, value: Number(d.n) }
+      : d.t !== undefined ? { key: d.k, text: d.t } : { key: d.k, on: d.on === 'true' }),
+    'profile.save': () => post('profile.set', { name: val('sp-name') }),
     'setting.do': (d) => post('setting.do', { action: d.v }),
     'notion.forget': () => {
       if (S.confirm !== 'notion-forget') { S.confirm = 'notion-forget'; render(); return; }
@@ -1656,6 +1728,7 @@
   };
 
   const ENTER = {
+    profile: (el) => post('profile.set', { name: el.value }),
     'note.add': (el) => { if (el.value.trim()) { post('note.add', { text: el.value }); S.clearKey = el.dataset.key; el.value = ''; } },
     'habit.add': (el) => { if (el.value.trim()) { post('habit.add', { name: el.value }); S.clearKey = el.dataset.key; el.value = ''; } },
     'habit.save': (el) => ACT['habit.save'](el.dataset),
@@ -1758,6 +1831,7 @@
     // Bed and wake are saved when you leave the field (below), not on every digit: a save
     // redraws the card and threw the cursor out of the time box mid-typing.
     else if (what === 'calendar.shows') post('calendar.shows', { v: el.value });
+    else if (what === 'setting.text') post('setting.set', { key: el.dataset.k, text: el.value });
     else if (what === 'workhours') post('workhours.set', { start: val('wh-start'), end: val('wh-end') });
     else if (what === 'project.time') post('project.schedule', { id: el.dataset.id, time: val('ps-time'), minutes: Number(val('ps-min')) || undefined });
     else if (what === 'note.link') { if (el.value && S.projectId) post('note.project', { id: el.value, projectId: S.projectId }); }

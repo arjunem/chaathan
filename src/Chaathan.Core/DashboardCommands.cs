@@ -29,6 +29,8 @@ public enum CommandEffect
     Window,
     /// <summary>A setting from the Settings page, for the app to apply: see <see cref="CommandResult.Setting"/>.</summary>
     Setting,
+    /// <summary>Call Chaathan now, as the tray's "Call Chaathan now" does.</summary>
+    CallChaathan,
     Close,
 }
 
@@ -142,6 +144,7 @@ public static class DashboardCommands
                 "tabs.order" => TabsOrder(m, settings),
                 "setting.set" => SettingResult(SettingsCommands.ReadSet(m)),
                 "setting.do" => SettingResult(SettingsCommands.ReadDo(m)),
+                "chaathan.call" => new CommandResult(CommandEffect.CallChaathan),
                 "profile.set" => Str(m, "name") is { } name
                     ? Set(() => settings.ProfileName = WidgetCatalog.CleanName(name))
                     : CommandResult.Nothing,

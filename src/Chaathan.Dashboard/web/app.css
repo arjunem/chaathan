@@ -1046,3 +1046,6 @@ body[data-theme="glass"] .sp-row { background: rgba(255, 255, 255, .08); }
 body[data-theme="glass"] .sp-steps { background: rgba(255, 255, 255, .08); }
 .sp-steps b { color: var(--ink); font-weight: 600; }
 @media (max-width: 720px) { .sp-nav { width: 150px; } .sp-row { flex-wrap: wrap; } }
+.sp-row select.field { min-width: 180px; }
+.sp-key { flex: none; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--field-border); background: var(--field); font: 600 13px var(--font); }
+.btn.icon[data-act="chaathan.call"] svg { display: block; width: 17px; height: 17px; }

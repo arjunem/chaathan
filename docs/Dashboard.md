@@ -5,7 +5,7 @@ made of widgets you can show, hide, resize and rearrange. The look is a choice o
 Glass (frosted cards, with Shade and Colour sliders) as the default.
 
 Drag a tab onto another to reorder them (Ctrl+Tab follows the new order). The Today hero greets you by name ("Good evening, Arjun."):
-set the name from the tray menu's **Your name...**, or `Dashboard` > `ProfileName` in settings.json. The Today hero has a **Knowledge** button that opens the Knowledge tab and
+set the name in **Settings** › **Character**, the tray menu's **Your name...**, or `Dashboard` > `ProfileName` in settings.json. The Today hero has a **Knowledge** button that opens the Knowledge tab and
 shows how many of today's study sessions are done.
 
 The hero has six designs, stepped through with **‹ ›** in its top-right corner: Classic, Quiet
@@ -20,14 +20,32 @@ Year, six other themes and the widget edit mode.
 ## Opening it
 
 - The tray menu: **Dashboard...**
-- Double-clicking the tray icon. ("Call Chaathan now" stays in the tray menu.)
+- Double-clicking the tray icon. ("Call Chaathan now" is in the tray menu, and is the face button in the
+  dashboard's top bar: he walks in over the dashboard.)
 - A global hotkey, **Ctrl+Alt+D** by default. It is `Dashboard.Hotkey` in `settings.json`.
 - Your voice:
   - Say "dashboard" while one of Chaathan's bubbles is waiting for an answer.
   - Say "Chaathan dashboard" at any other time. This is off by default: turn on
-    **Listen for "Chaathan dashboard"** in the tray menu. Only while it is on, the microphone
+    **Listen for "Chaathan dashboard"** in **Settings** › **Character** (or the tray menu). Only while it is on, the microphone
     stays open, listening offline for those two words.
 - **Esc** or **×** closes it.
+
+## Settings
+
+The gear in the top bar opens **Settings**, with the same settings as the tray menu in five groups:
+
+- **Reminders**: the water reminder and how often, pause, waiting during calls, the battery alert.
+- **Character**: your name, which character, the side he comes from, where he stops, his size, sound,
+  answering by voice, listening for "Chaathan dashboard", hiding from screen sharing, your characters folder.
+- **Meetings**: the Google Calendar account, the reminder before meetings, the nudge, the Windows
+  notification and the morning agenda.
+- **Notion**: the sync status, Sync now, the token (read from the clipboard by the app, never by the page) and
+  syncing automatically.
+- **App**: the speech bubble colours, the vitals widget, starting with Windows, the dashboard hotkey (shown;
+  changed in settings.json), Bluetooth devices and the settings folder.
+
+The tray menu and the page change the same settings, so a change in one shows in the other. The page only
+asks: the app accepts only the tray's own choices.
 
 ### Full screen or floating
 

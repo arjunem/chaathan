@@ -50,6 +50,9 @@ internal sealed class DashboardHost : IDashboardHost
     /// <summary>Applies a setting from the Settings page, the same way the tray menu does; saves.</summary>
     public Action<SettingChange>? ApplySetting { get; set; }
 
+    /// <summary>Calls Chaathan in now, the tray's "Call Chaathan now"; set by the app.</summary>
+    public Action? CallChaathan { get; set; }
+
     public event Action? Changed;
 
     public DashboardWindowPlace Place => _settings.Dashboard.Window;
@@ -96,6 +99,9 @@ internal sealed class DashboardHost : IDashboardHost
                 break;
             case CommandEffect.Setting when result.Setting is { } setting:
                 ApplySetting?.Invoke(setting);
+                break;
+            case CommandEffect.CallChaathan:
+                CallChaathan?.Invoke(); // he walks in over the dashboard: his window stays on top
                 break;
         }
         return result;
