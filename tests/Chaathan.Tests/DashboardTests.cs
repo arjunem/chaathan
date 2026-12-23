@@ -514,7 +514,7 @@ public sealed class DashboardTests
     [Fact]
     public void Tab_order_keeps_known_tabs_once_and_adds_the_missing_ones()
     {
-        Assert.Equal(["year", "today", "week", "knowledge"], WidgetCatalog.OrderTabs(["year", "bogus", "today", "year", null]));
+        Assert.Equal(["year", "today", "week", "knowledge", "projects"], WidgetCatalog.OrderTabs(["year", "bogus", "today", "year", null]));
         Assert.Equal(WidgetCatalog.Tabs, WidgetCatalog.OrderTabs(null));
     }
 
@@ -524,7 +524,7 @@ public sealed class DashboardTests
         var j = new Journal();
         var s = new DashboardSettings();
         Assert.Equal(CommandEffect.Layout, Send(j, s, new { type = "tabs.order", tabs = new[] { "knowledge", "today", "week", "year" } }).Effect);
-        Assert.Equal(["knowledge", "today", "week", "year"], s.TabOrder);
+        Assert.Equal(["knowledge", "today", "week", "year", "projects"], s.TabOrder); // a tab it left out keeps a place
         Assert.Equal(CommandEffect.None, Send(j, s, new { type = "tabs.order", tabs = new[] { "knowledge", "today", "week", "year" } }).Effect);
         Assert.Equal(CommandEffect.None, Send(j, s, new { type = "tabs.order", tabs = "today" }).Effect);
     }

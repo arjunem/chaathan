@@ -325,6 +325,9 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
                 if (journal.Books.FirstOrDefault(x => x.Id == b.Id) is { } local && ToSecond(local.PickedAt) == b.PickedAt)
                     b.PickedAt = local.PickedAt;
 
+            // Notion knows nothing of projects: a note edited there keeps the project it had here.
+            foreach (var note in remote.Notes)
+                note.ProjectId ??= journal.Notes.FirstOrDefault(n => n.Id == note.Id)?.ProjectId;
             journal.Merge(remote);
             foreach (var n in journal.Notes) VisitNote(n);
             foreach (var b in journal.Books) VisitBook(b);

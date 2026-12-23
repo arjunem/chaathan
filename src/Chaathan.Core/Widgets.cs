@@ -30,6 +30,9 @@ public sealed class DashboardSettings
     public List<string> TabOrder { get; set; } = [.. WidgetCatalog.Tabs];
     /// <summary>Dots for learning sessions on the Today tab's calendar.</summary>
     public bool LearningInCalendar { get; set; } = true;
+    /// <summary>What the main (Week) calendar shows besides meetings and habits: one of
+    /// <see cref="WidgetCatalog.CalendarChoices"/>.</summary>
+    public string CalendarShows { get; set; } = WidgetCatalog.CalendarAll;
     /// <summary>Keep the microphone open for "Chaathan dashboard". Off unless turned on.</summary>
     public bool ListenForVoice { get; set; }
     public List<WidgetPlacement> Widgets { get; set; } = WidgetLayout.Defaults();
@@ -56,10 +59,20 @@ public sealed class DashboardWindowPlace
 
 public static class WidgetCatalog
 {
-    public const string Today = "today", Week = "week", Knowledge = "knowledge", Year = "year";
+    public const string Today = "today", Week = "week", Knowledge = "knowledge", Projects = "projects", Year = "year";
 
     /// <summary>The tabs, in the order they are shown.</summary>
-    public static readonly string[] Tabs = [Today, Week, Knowledge, Year];
+    public static readonly string[] Tabs = [Today, Week, Knowledge, Projects, Year];
+
+    public const string CalendarMeetings = "meetings", CalendarLearning = "learning", CalendarProjects = "projects", CalendarAll = "all";
+
+    /// <summary>The main calendar's radio buttons: meetings only, with learning sessions, with project
+    /// blocks and working hours, or everything.</summary>
+    public static readonly string[] CalendarChoices = [CalendarMeetings, CalendarLearning, CalendarProjects, CalendarAll];
+
+    public static bool CalendarHasLearning(string? choice) => choice is CalendarLearning or CalendarAll;
+
+    public static bool CalendarHasProjects(string? choice) => choice is CalendarProjects or CalendarAll;
 
     public const int MaxProfileName = 40;
 
@@ -103,6 +116,10 @@ public static class WidgetCatalog
         new("learn-calendar", Knowledge, "Calendar with lessons", ["1x2", "2x2"]),
         new("learn-tiles", Knowledge, "Progress tiles", ["2x1", "2x2", "4x1"]),
         new("learn-streak", Knowledge, "Study streak", ["2x1", "2x2"]),
+        new("proj-list", Projects, "Projects", ["1x2", "2x2", "2x1"]),
+        new("proj-today", Projects, "Timer and today", ["2x1", "1x2", "2x2"]),
+        new("proj-week", Projects, "Time this week", ["2x1", "2x2", "4x1"]),
+        new("proj-hours", Projects, "Working hours and calendar", ["2x1", "1x2", "2x2"]),
         new("areas", Year, "Life areas", ["2x2", "4x2"]),
         new("radar", Year, "Balance", ["2x2", "1x2"]),
         new("heatmap", Year, "Year heatmap", ["4x1"]),

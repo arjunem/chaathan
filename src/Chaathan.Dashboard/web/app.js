@@ -31,7 +31,7 @@
     full: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>',
     screen: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h5M8.5 14v4M17 9h5M19.5 6.5 22 9l-2.5 2.5"/></svg>',
   };
-  const TABS = ['today', 'week', 'knowledge', 'year'];
+  const TABS = ['today', 'week', 'knowledge', 'projects', 'year'];
   // The tabs in the order dragged into; any the snapshot leaves out keep their usual place.
   const tabs = () => {
     const mine = ((S.snap && S.snap.look.tabs) || []).filter((t) => TABS.includes(t));
@@ -406,6 +406,7 @@
       const items = s.notes.map((n) => `<div class="item${n.done ? ' done' : ''}">
           ${check(n.done, 'note.toggle', n.id, (n.done ? 'Not done: ' : 'Done: ') + n.text)}
           <span class="text" title="${esc(n.text)}">${esc(n.text)}</span>
+          ${n.projectId ? `<button class="pj-tag" style="${cvars({ color: n.projectColor })}" data-act="project.open" data-id="${esc(n.projectId)}" title="Open ${esc(n.projectName)}">${esc(n.projectName)}</button>` : ''}
           <button class="x" data-act="note.delete" data-id="${esc(n.id)}" aria-label="Delete note: ${esc(n.text)}">×</button></div>`).join('');
       return `<section class="card">${head('list', 'Notes', `${done} of ${s.notes.length}`)}
         <div class="scroll" data-scroll="notes">${items || '<div class="empty">Nothing yet. Add a note below.</div>'}</div>
@@ -513,8 +514,9 @@
     weekcal(s) {
       const wk = s.week;
       const blocks = wk.days.flatMap((d) => d.blocks);
-      const h0 = clamp(Math.min(7, ...blocks.map((b) => Math.floor(b.start))), 0, 23);
-      const h1 = clamp(Math.max(22, ...blocks.map((b) => Math.ceil(b.end))), h0 + 1, 24);
+      const work = wk.days.filter((d) => d.workFrom != null);
+      const h0 = clamp(Math.min(7, ...blocks.map((b) => Math.floor(b.start)), ...work.map((d) => Math.floor(d.workFrom))), 0, 23);
+      const h1 = clamp(Math.max(22, ...blocks.map((b) => Math.ceil(b.end)), ...work.map((d) => Math.ceil(d.workTo))), h0 + 1, 24);
       const span = h1 - h0, pct = (h) => ((h - h0) / span) * 100;
       const hours = [];
       for (let h = h0; h < h1; h++) hours.push(`<span style="top:${pct(h)}%">${String(h).padStart(2, '0')}:00</span>`);
@@ -522,16 +524,20 @@
       const why = wk.meetingsKnown ? '' : {
         setup: 'Set up Google Calendar to see meetings here.', signedOut: 'Sign in to Google to see meetings here.',
       }[s.meetings.state] || 'Reading this week’s meetings…';
+      const opens = (b) => b.meetingId ? `data-act="join" data-id="${esc(b.meetingId)}" role="button" tabindex="0" title="Open ${esc(b.title)}"`
+        : b.refId && (b.kind === 'learning' || b.kind === 'project') ? `data-act="${b.kind === 'learning' ? 'course.open' : 'project.open'}" data-id="${esc(b.refId)}" role="button" tabindex="0" title="${b.kind === 'learning' ? 'Learning' : 'Project'}: ${esc(b.title)}"` : '';
       const cols = wk.days.map((d) => `<div class="wk-col${d.isToday ? ' today' : ''}">${lines}
-          ${d.blocks.map((b) => `<div class="blk ${b.kind}${b.end - b.start < 1.3 ? ' short' : ''}" style="top:${pct(b.start)}%;height:max(24px, ${pct(b.end) - pct(b.start)}%);left:${(b.column / b.columns) * 100}%;width:${100 / b.columns}%">
-            <div ${b.meetingId ? `data-act="join" data-id="${esc(b.meetingId)}" role="button" tabindex="0" title="Open ${esc(b.title)}"` : ''}><b>${esc(b.title)}</b><small>${esc(b.time)}</small></div></div>`).join('')}
+          ${d.workFrom != null && d.workTo != null ? `<div class="wk-work" style="top:${pct(clamp(d.workFrom, h0, h1))}%;height:${pct(clamp(d.workTo, h0, h1)) - pct(clamp(d.workFrom, h0, h1))}%" title="Working hours"></div>` : ''}
+          ${d.blocks.map((b) => `<div class="blk ${b.kind}${b.end - b.start < 1.3 ? ' short' : ''}" style="top:${pct(b.start)}%;height:max(24px, ${pct(b.end) - pct(b.start)}%);left:${(b.column / b.columns) * 100}%;width:${100 / b.columns}%${b.color ? ';' + cvars(b) : ''}">
+            <div ${opens(b)}><b>${esc(b.title)}</b><small>${esc(b.time)}</small></div></div>`).join('')}
           ${d.isToday && wk.nowHour >= h0 && wk.nowHour <= h1 ? `<div class="now" style="top:${pct(wk.nowHour)}%"></div>` : ''}</div>`).join('');
       const nav = `<button class="btn small icon" data-act="week" data-v="-1" aria-label="Previous week">‹</button>
         <button class="btn small" data-act="week" data-v="0">This week</button>
         <button class="btn small icon" data-act="week" data-v="1" aria-label="Next week">›</button>`;
       return `<section class="card">
         <div class="head"><span style="font:600 22px var(--display)">${esc(wk.title)}</span>
-          <span class="muted">${why ? esc(why) : 'Bright: Google Calendar · plain: habits with a time'}</span><div class="right">${nav}</div></div>
+          <span class="muted">${why ? esc(why) : weekLegend(s)}</span><div class="right">${nav}</div></div>
+        ${s.projects ? calShowsRadios(s.projects, true) : ''}
         <div class="wk">
           <div class="wk-row"><span></span>${wk.days.map((d) => `<div class="wk-day${d.isToday ? ' today' : ''}"><div class="n">${esc(d.name)}</div><div class="d">${d.number}</div></div>`).join('')}</div>
           <div class="wk-row"><span class="muted" style="font-size:11px;align-self:center">all day</span>${wk.days.map((d) => `<div class="allday">${d.allDay.map((a) => `<span title="${esc(a)}">${esc(a)}</span>`).join('')}</div>`).join('')}</div>
@@ -539,6 +545,7 @@
         </div></section>`;
     },
 
+    // (weekLegend is below: what each kind of block on the week calendar is)
     weeknums(s) {
       return `<section class="card">${head('chart', 'The week in numbers')}<div class="stats">${s.week.numbers.map((n) => `<div class="stat">
           <div class="v">${esc(n.value)} <small>${esc(n.unit)}</small></div><div>${esc(n.label)}</div>
@@ -896,6 +903,229 @@
       </section>`;
   }
 
+  // ---- projects: work and personal, time spent, the working day ----------------------------------
+  // Four widgets and a detail panel. A project's colour is checked by colorOf before it goes into a style.
+
+  const projectById = (s, id) => (s.projects ? s.projects.projects.find((p) => p.id === id) : null);
+  const fmtMin = (min) => {
+    const m = Math.max(0, Math.round(min || 0));
+    return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') + 'm' : ''}`;
+  };
+  const hrs = (min) => (Math.round((min || 0) / 6) / 10).toString();
+  const KIND = { work: 'Work', personal: 'Personal' };
+  const CAL_SHOWS = { meetings: 'Meetings only', learning: '+ Learning', projects: '+ Projects', all: 'Everything' };
+  const CAL_HINT = {
+    meetings: 'Meetings and habits with a time.',
+    learning: 'Meetings, habits and your learning sessions.',
+    projects: 'Meetings, habits, project blocks and your working hours.',
+    all: 'Meetings, habits, learning sessions, project blocks and your working hours.',
+  };
+
+  /** The main calendar setting, as radio buttons. */
+  function calShowsRadios(pr, compact) {
+    const radios = pr.calendarChoices.map((v) => `<label class="pj-radio${pr.calendarShows === v ? ' on' : ''}">
+        <input type="radio" name="cal-shows${compact ? '-c' : ''}" value="${esc(v)}" data-change="calendar.shows" ${pr.calendarShows === v ? 'checked' : ''}>
+        <span>${esc(CAL_SHOWS[v] || v)}</span></label>`).join('');
+    return `<div class="pj-radios${compact ? ' compact' : ''}" role="radiogroup" aria-label="The Week calendar shows">${radios}</div>`;
+  }
+
+  /** Custom time: a project, a day, then a from–to range or a duration, and a note. */
+  function customForm(s, fixedId) {
+    const pr = s.projects, active = pr.projects.filter((p) => p.status === 'Active' || p.id === fixedId);
+    if (!active.length) return '<div class="muted">Add a project first.</div>';
+    const pick = fixedId || S.customProject || (pr.timer && pr.timer.projectId) || active[0].id;
+    const [y, m, d] = s.today.split('-').map(Number), min = new Date(y, m - 1, d - 30);
+    const select = fixedId ? '' : `<label class="f"><span>Project</span><select class="field small" data-key="ct-project">${active.map((p) =>
+      `<option value="${esc(p.id)}"${p.id === pick ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>`;
+    return `<div class="pj-custom" data-project="${esc(pick)}">
+      <div class="pj-cgrid">${select}
+        <label class="f"><span>Day</span>${editBox('ct-date', s.today, `type="date" max="${esc(s.today)}" min="${isoOf(min)}"`)}</label>
+        <label class="f"><span>From</span>${editBox('ct-from', '', 'type="time"')}</label>
+        <label class="f"><span>To</span>${editBox('ct-to', '', 'type="time"')}</label>
+        <label class="f"><span>or hours</span>${editBox('ct-h', '', 'type="number" min="0" max="24" placeholder="h" data-enter="custom.save"')}</label>
+        <label class="f"><span>minutes</span>${editBox('ct-m', '', 'type="number" min="0" max="59" step="5" placeholder="min" data-enter="custom.save"')}</label>
+        <label class="f wide"><span>What you did <em>optional</em></span>${editBox('ct-note', '', 'maxlength="500" data-enter="custom.save"')}</label></div>
+      ${S.customError ? `<div class="warn">${esc(S.customError)}</div>` : ''}
+      <div class="rd-formbtns"><button class="btn small primary" data-act="custom.save">Log time</button><button class="btn small" data-act="custom.close">Cancel</button></div></div>`;
+  }
+
+  const noProjects = (title) => `<section class="card">${head('grid', title)}
+      <div class="empty kn-empty">Add your first project.
+        <input class="field" data-key="project-new-${title}" data-enter="project.add" maxlength="60" placeholder="Project name, press Enter" aria-label="New project name"></div></section>`;
+
+  const playBtn = (p, running) => running
+    ? `<button class="pj-play on" data-act="timer.stop" aria-label="Stop the timer on ${esc(p.name)}" title="Stop">■</button>`
+    : `<button class="pj-play" data-act="timer.start" data-id="${esc(p.id)}" aria-label="Start the timer on ${esc(p.name)}" title="Start the timer">▶</button>`;
+
+  const deadlineText = (p) => p.deadline == null ? '' : p.daysLeft < 0 ? `<span class="warn">due ${esc(p.deadlineText)} · ${-p.daysLeft} d late</span>`
+    : p.daysLeft === 0 ? '<span class="warn">due today</span>' : `due ${esc(p.deadlineText)} · ${p.daysLeft} d`;
+
+  Object.assign(W, {
+    'proj-list'(s) {
+      const pr = s.projects;
+      if (!pr.projects.length) return noProjects('Projects');
+      const filter = S.projFilter || 'all';
+      const list = pr.projects.filter((p) => filter === 'all' || p.kind === filter);
+      const seg = `<div class="seg" role="group" aria-label="Show">${['all', 'work', 'personal'].map((f) =>
+        `<button class="${filter === f ? 'on' : ''}" data-act="proj.filter" data-v="${f}" aria-pressed="${filter === f}">${f === 'all' ? 'All' : KIND[f]}</button>`).join('')}</div>`;
+      const rows = list.map((p) => {
+        const target = p.weeklyHours * 60, pct = target ? clamp(p.weekMinutes / target * 100, 0, 100) : 0;
+        return `<div class="kn-row pj-row${p.status !== 'Active' ? ' rest' : ''}" style="${cvars(p)}" data-act="project.open" data-id="${esc(p.id)}" role="button" tabindex="0" aria-label="Open ${esc(p.name)}">
+          <span class="kn-line"><i class="kn-dot"></i><b title="${esc(p.name)}">${esc(p.name)}</b>
+            <em class="pj-kind ${esc(p.kind)}">${esc(KIND[p.kind])}</em>${p.status !== 'Active' ? `<em class="pj-kind">${esc(p.status)}</em>` : ''}
+            <span class="kn-pct">${hrs(p.weekMinutes)}${target ? ` / ${p.weeklyHours}` : ''} h</span>${p.status === 'Active' ? playBtn(p, p.running) : ''}</span>
+          ${target ? `<span class="kn-bar"><span style="width:${pct}%"></span></span>` : ''}
+          <span class="kn-line small"><span>${p.openNotes ? plural(p.openNotes, 'open note', 'open notes') : 'No open notes'}</span><span>${deadlineText(p) || esc(p.schedule)}</span></span></div>`;
+      }).join('');
+      return `<section class="card">${head('grid', 'Projects', seg)}
+        <div class="scroll kn-list" data-scroll="pj-list">${rows || `<div class="empty">No ${esc(KIND[filter] || '').toLowerCase()} projects yet.</div>`}</div>
+        <div class="add"><input class="field" data-key="project-new" data-enter="project.add" maxlength="60"
+          placeholder="Add a ${filter === 'personal' ? 'personal' : 'work'} project, press Enter" aria-label="New project"></div></section>`;
+    },
+
+    'proj-today'(s, w) {
+      const pr = s.projects, t = pr.timer, h = pr.hours;
+      let timer;
+      if (t) {
+        const p = projectById(s, t.projectId);
+        timer = `<div class="pj-timer on" style="${p ? cvars(p) : ''}"><span class="lbl">Timer · since ${esc(t.started)}</span>
+          <div class="pj-tline"><div class="big">${esc(fmtMin(t.minutes))}</div>
+            <button class="pj-tname" data-act="project.open" data-id="${esc(t.projectId)}">${esc(p ? p.name : '')}</button>
+            <button class="btn primary" data-act="timer.stop">Stop</button></div></div>`;
+      } else {
+        const active = pr.projects.filter((p) => p.status === 'Active');
+        timer = `<div class="pj-timer"><span class="lbl">Start the timer on</span>
+          <div class="pj-chips">${active.map((p) => `<button class="pj-chip" style="${cvars(p)}" data-act="timer.start" data-id="${esc(p.id)}"><i></i>${esc(p.name)}</button>`).join('')
+            || '<span class="muted">Add a project first.</span>'}</div></div>`;
+      }
+      const target = h.workdayToday ? h.hoursPerDay * 60 : 0;
+      const workPct = target ? clamp(pr.workToday / target * 100, 0, 100) : 0;
+      const day = h.workdayToday
+        ? `<div class="pj-day"><span>${esc(h.start)}</span><div class="pj-daybar"><span style="width:${h.dayPercent}%"></span><i style="left:${h.dayPercent}%"></i></div><span>${esc(h.end)}</span></div>
+           <div class="muted">${h.inHours ? `Working hours · ${h.dayPercent}% gone` : h.dayPercent >= 100 ? 'Working day over' : 'Before working hours'}</div>`
+        : '<div class="muted">Not a working day.</div>';
+      const tall = w.size !== '2x1';
+      const custom = S.custom === 'card';
+      const addBtn = custom ? '' : '<button class="btn small" data-act="custom.open" data-v="card" title="Log time the timer didn’t catch">+ Custom time</button>';
+      return `<section class="card pj-today${tall ? ' tall' : ''}">${head('loop', 'Timer and today', addBtn)}
+        ${custom ? customForm(s) : timer}
+        <div class="pj-split">
+          <div class="pj-num"><span class="lbl">Work</span><b>${hrs(pr.workToday)}<small>${target ? ` / ${hrs(target)}` : ''} h</small></b>
+            ${target ? `<div class="kn-bar accent"><span style="width:${workPct}%"></span></div>` : ''}</div>
+          <div class="pj-num"><span class="lbl">Personal</span><b>${hrs(pr.personalToday)}<small> h</small></b></div>
+          <button class="pj-num" data-act="tab" data-v="knowledge"><span class="lbl">Learning →</span><b>${hrs(pr.learningToday)}<small> h</small></b></button>
+        </div>
+        ${day}</section>`;
+    },
+
+    'proj-week'(s, w) {
+      const pr = s.projects;
+      const mx = Math.max(60, ...pr.week.map((d) => d.work + d.personal + d.learning), pr.hours.hoursPerDay * 60);
+      const cols = pr.week.map((d) => {
+        const seg = (v, cls) => v > 0 ? `<b class="${cls}" style="height:${v / mx * 100}%"></b>` : '';
+        const total = d.work + d.personal + d.learning;
+        return `<div class="pj-col${d.isToday ? ' today' : ''}${d.isFuture ? ' future' : ''}" title="${esc(d.day)}: work ${fmtMin(d.work)}, personal ${fmtMin(d.personal)}, learning ${fmtMin(d.learning)}">
+          <div class="pj-stack">${seg(d.learning, 'l')}${seg(d.personal, 'p')}${seg(d.work, 'w')}</div>
+          <small>${total ? hrs(total) : ''}</small><span>${esc(d.day.slice(0, 1))}</span></div>`;
+      }).join('');
+      const targets = w.size === '2x2' ? `<div class="pj-targets">${pr.projects.filter((p) => p.status === 'Active').map((p) => {
+        const t = p.weeklyHours * 60;
+        return `<button class="pj-target" style="${cvars(p)}" data-act="project.open" data-id="${esc(p.id)}"><span><i class="kn-dot"></i>${esc(p.name)}</span>
+          <span class="kn-bar"><span style="width:${t ? clamp(p.weekMinutes / t * 100, 0, 100) : 0}%"></span></span><b>${hrs(p.weekMinutes)}${t ? ` / ${p.weeklyHours}` : ''} h</b></button>`;
+      }).join('')}</div>` : '';
+      const total = (v, cls, label, of) => `<div class="pj-tot"><i class="${cls}"></i><span>${label}</span><b>${hrs(v)}${of ? `<small> / ${of}</small>` : ''} h</b></div>`;
+      return `<section class="card">${head('chart', 'Time this week')}
+        <div class="pj-week"><div class="pj-cols">${cols}</div>
+          <div class="pj-tots">${total(pr.workWeek, 'w', 'Work', pr.hours.weekHours)}${total(pr.personalWeek, 'p', 'Personal')}${total(pr.learningWeek, 'l', 'Learning')}</div></div>
+        ${targets}</section>`;
+    },
+
+    'proj-hours'(s) {
+      const pr = s.projects, h = pr.hours;
+      const pills = DAYS_M.map((d) => {
+        const on = h.days.includes(d);
+        return `<button class="kn-pill hb-pill${on ? ' on' : ''}" aria-pressed="${on}" data-act="workhours.day" data-v="${d}" aria-label="${DAY_NAME[d]}">${DAY_LETTER[d]}</button>`;
+      }).join('');
+      return `<section class="card pj-hours">${head('cal', 'Working hours and calendar', `${h.hoursPerDay} h a day · ${h.weekHours} h a week`)}
+        <div class="pj-hrow"><label>From <input class="field small" type="time" data-key="wh-start" data-change="workhours" value="${esc(h.start)}"></label>
+          <label>to <input class="field small" type="time" data-key="wh-end" data-change="workhours" value="${esc(h.end)}"></label></div>
+        <div class="hb-days"><span class="muted">Working days</span>${pills}</div>
+        <span class="lbl">The Week calendar shows</span>
+        ${calShowsRadios(pr, false)}
+        <div class="muted">${esc(CAL_HINT[pr.calendarShows] || '')}</div></section>`;
+    },
+  });
+
+  function projectForm(p) {
+    const swatches = S.snap.projects.palette.map((c) => {
+      const on = (S.pfColor || colorOf(p)).toUpperCase() === c.toUpperCase();
+      return `<button class="kn-swatch${on ? ' on' : ''}" style="background:${c}" data-act="project.color" data-v="${c}" aria-label="Colour ${c}" aria-pressed="${on}"></button>`;
+    }).join('');
+    const statuses = ['Active', 'Paused', 'Done'].map((t) => `<option${p.status === t ? ' selected' : ''}>${t}</option>`).join('');
+    const kinds = ['work', 'personal'].map((k) => `<label class="pj-radio${p.kind === k ? ' on' : ''}"><input type="radio" name="pf-kind" value="${k}" ${p.kind === k ? 'checked' : ''}><span>${KIND[k]}</span></label>`).join('');
+    return `<div class="kn-form">
+      <label class="f wide"><span>Name</span>${editBox('pf-name', p.name, 'maxlength="60" data-enter="project.save"')}</label>
+      <div class="f"><span>Kind</span><div class="pj-radios compact" role="radiogroup" aria-label="Kind">${kinds}</div></div>
+      <label class="f"><span>Status</span><select class="field small" data-key="pf-status">${statuses}</select></label>
+      <label class="f"><span>Hours a week <em>0 for no target</em></span>${editBox('pf-hours', p.weeklyHours || '', 'type="number" min="0" max="100" step="0.5" data-enter="project.save"')}</label>
+      <label class="f"><span>Deadline <em>optional</em></span>${editBox('pf-deadline', p.deadline || '', 'type="date"')}</label>
+      <label class="f wide"><span>Description</span>${editBox('pf-desc', p.description, 'maxlength="500" data-enter="project.save"')}</label>
+      <div class="f wide"><span>Colour</span><div class="kn-swatches">${swatches}</div></div>
+      <div class="rd-formbtns"><button class="btn primary" data-act="project.save">Save</button><button class="btn" data-act="project.editoff">Cancel</button></div></div>`;
+  }
+
+  function projectPanel(s, entering) {
+    if (!S.projectId) return '';
+    const p = projectById(s, S.projectId);
+    if (!p) { S.projectId = null; return ''; }
+    const del = S.confirm === 'project-' + p.id;
+    const stat = (label, value) => `<div class="kn-stat"><span class="lbl">${label}</span><b>${value}</b></div>`;
+    const pills = DAYS_M.map((d) => {
+      const on = p.days.includes(d);
+      return `<button class="kn-pill${on ? ' on' : ''}" aria-pressed="${on}" data-act="project.day" data-id="${esc(p.id)}" data-v="${d}" aria-label="${DAY_NAME[d]}">${DAY_LETTER[d]}</button>`;
+    }).join('');
+    const notes = p.notes.map((n) => `<div class="item${n.done ? ' done' : ''}">
+        ${check(n.done, 'note.toggle', n.id, (n.done ? 'Not done: ' : 'Done: ') + n.text)}
+        <span class="text" title="${esc(n.text)}">${esc(n.text)}</span>
+        <button class="btn small" data-act="note.unlink" data-id="${esc(n.id)}" title="Keep the note, take it off this project">Unlink</button>
+        <button class="x" data-act="note.delete" data-id="${esc(n.id)}" aria-label="Delete note: ${esc(n.text)}">×</button></div>`).join('');
+    const loose = s.notes.filter((n) => !n.projectId && !n.done);
+    const link = loose.length ? `<select class="field small" data-change="note.link" aria-label="Add an existing note to this project">
+        <option value="">Add an existing note…</option>${loose.map((n) => `<option value="${esc(n.id)}">${esc(n.text.length > 60 ? n.text.slice(0, 59) + '…' : n.text)}</option>`).join('')}</select>` : '';
+    const recent = p.recent.map((r) => `<li><span class="kn-src">${esc(fmtMin(r.minutes))}</span>
+        <div><b>${esc(r.date)}${r.start ? ' · from ' + esc(r.start) : ' · added by hand'}</b><span>${esc(r.note || '')}</span></div></li>`).join('');
+    const target = p.weeklyHours * 60;
+    return `<div class="ds-back${entering ? ' enter' : ''}" data-act="project.close"></div>
+      <section class="ds card kn-panel${entering ? ' enter' : ''}" style="${cvars(p)}" role="dialog" aria-modal="true" aria-label="${esc(p.name)}">
+        <header class="ds-head"><div class="kn-cover small"><b>${esc(p.name.slice(0, 2))}</b></div>
+          <div class="ds-title"><h2>${esc(p.name)}</h2>
+            <span>${esc(KIND[p.kind])} · ${esc(p.status)}${p.description ? ' · ' + esc(p.description) : ''}</span></div>
+          ${p.status === 'Active' ? (p.running ? '<button class="btn primary" data-act="timer.stop">■ Stop timer</button>'
+            : `<button class="btn primary" data-act="timer.start" data-id="${esc(p.id)}">▶ Start timer</button>`) : ''}
+          <button class="btn small" data-act="project.edit">${S.projectEdit ? 'Close edit' : 'Edit'}</button>
+          <button class="btn icon" data-act="project.close" aria-label="Close" title="Close (Esc)">×</button></header>
+        ${S.projectEdit ? projectForm(p) : ''}
+        <div class="kn-stats4">${stat('Today', esc(fmtMin(p.minutesToday)))}
+          ${stat('This week', `${hrs(p.weekMinutes)}<small>${target ? ` / ${p.weeklyHours}` : ''} h</small>`)}
+          ${stat('Total', `${hrs(p.totalMinutes)}<small> h</small>`)}${stat('Deadline', p.deadline ? deadlineText(p) : '—')}</div>
+        <div class="kn-chart"><span class="lbl">Log time <em>by hand, for time the timer didn’t catch</em></span>
+          ${S.custom === 'panel' ? customForm(s, p.id) : ''}
+          <div class="kn-sched">${S.custom === 'panel' ? '' : '<button class="btn small primary" data-act="custom.open" data-v="panel">+ Custom time</button>'}${[-15, 15, 30, 60].map((m) => `<button class="btn small" data-act="project.log" data-id="${esc(p.id)}" data-v="${m}">${m < 0 ? '−15 min' : '+' + fmtMin(m)}</button>`).join('')}
+            ${editBox('pl-note', '', `maxlength="500" placeholder="What you did (optional), Enter logs 30 min" data-enter="project.lognote" data-id="${esc(p.id)}" style="flex:1;min-width:200px"`)}</div></div>
+        <div class="kn-chart"><span class="lbl">Notes <em>${p.openNotes} open · they show on the Today tab’s Notes too</em></span>
+          <div class="pj-notes">${notes || '<div class="empty">No notes on this project yet.</div>'}</div>
+          <div class="kn-sched">${editBox('pn-new', '', `maxlength="500" placeholder="Add a note to ${esc(p.name)}, press Enter" data-enter="project.note" data-id="${esc(p.id)}" style="flex:1;min-width:200px"`)}${link}</div></div>
+        <div class="kn-chart"><span class="lbl">On the calendar <em>${esc(p.schedule)}${p.time ? ` · ${p.minutes} min` : ''}</em></span>
+          <div class="kn-sched">${pills}<label>Time <input class="field small" type="time" data-key="ps-time" data-change="project.time" data-id="${esc(p.id)}" value="${esc(p.time || '')}"></label>
+            <label>Minutes <input class="field small" type="number" min="15" max="600" step="15" data-key="ps-min" data-change="project.time" data-id="${esc(p.id)}" value="${p.minutes}" style="width:76px"></label>
+            ${p.time ? `<button class="btn small" data-act="project.uncal" data-id="${esc(p.id)}">Take off the calendar</button>` : ''}</div>
+          <div class="muted">Blocks show on the Week calendar when it is set to “+ Projects” or “Everything”.</div></div>
+        <div class="kn-chart"><span class="lbl">Time logged</span>
+          ${recent ? `<ul class="kn-recent">${recent}</ul>` : '<div class="empty">No time logged yet. Start the timer, or log time above.</div>'}</div>
+        <div class="kn-panelfoot"><button class="btn${del ? ' danger' : ''}" data-act="project.delete" data-id="${esc(p.id)}">${del ? 'Click again to delete' : 'Delete project'}</button></div>
+      </section>`;
+  }
+
   // ---- one day, opened from the calendar or the heatmap ----------------------------------------
 
   const isoOf = (c) => `${c.getFullYear()}-${String(c.getMonth() + 1).padStart(2, '0')}-${String(c.getDate()).padStart(2, '0')}`;
@@ -945,6 +1175,13 @@
       const notes = [...d.notesDone.map((t) => `<li class="done"><span class="ds-tick">${ICON.tick}</span>${esc(t)}</li>`),
         ...d.notesAdded.filter((t) => !d.notesDone.includes(t)).map((t) => `<li><span class="ds-tick add">+</span>${esc(t)}</li>`)];
       tiles.push(tile('list', 'Notes', notes.length ? `<ul class="ds-list">${notes.join('')}</ul>` : none('Nothing added or ticked off')));
+
+      const projects = d.projects || [], spent = projects.reduce((a, p) => a + p.minutes, 0);
+      tiles.push(tile('grid', 'Projects and learning', spent || d.studyMinutes
+        ? `<div class="ds-big">${(Math.round((spent + d.studyMinutes) / 6) / 10)}<small> h</small></div>
+           ${projects.map((p) => `<div class="ds-book"><i style="background:${colorOf(p)}"></i><span>${esc(p.name)}</span><b>${esc(fmtMin(p.minutes))}</b></div>`).join('')}
+           ${d.studyMinutes ? `<div class="ds-book"><i style="background:var(--accent)"></i><span>Learning</span><b>${esc(fmtMin(d.studyMinutes))}</b></div>` : ''}`
+        : none('No time logged')));
     }
 
     const r = 34, c = 2 * Math.PI * r;
@@ -967,6 +1204,14 @@
         </header>
         <div class="ds-grid">${tiles.join('')}</div>
       </section>`;
+  }
+
+  function weekLegend(s) {
+    const shows = s.projects ? s.projects.calendarShows : 'meetings';
+    const parts = ['Bright: Google Calendar', 'plain: habits with a time'];
+    if (shows === 'learning' || shows === 'all') parts.push('striped: learning');
+    if (shows === 'projects' || shows === 'all') parts.push('coloured: projects', 'shaded: working hours');
+    return parts.join(' · ');
   }
 
   function bars(week, max) {
@@ -1079,7 +1324,7 @@
     const typing = key ? { key, value: a.value, start: a.selectionStart, end: a.selectionEnd } : null;
     // Every field changed by hand, not only the one with the cursor (forms have several).
     const kept = {};
-    document.querySelectorAll('input[data-key], textarea[data-key]').forEach((f) => { if (f.value !== f.defaultValue) kept[f.dataset.key] = f.value; });
+    document.querySelectorAll('input[data-key], textarea[data-key]').forEach((f) => { if (f.type !== 'radio' && f.value !== f.defaultValue) kept[f.dataset.key] = f.value; });
     const scrolls = {};
     document.querySelectorAll('[data-scroll]').forEach((el) => { scrolls[el.dataset.scroll] = el.scrollTop; });
     const gridTop = $('grid').scrollTop;
@@ -1097,6 +1342,10 @@
     $('course').innerHTML = coursePanel(S.snap, !hadCourse);
     document.body.classList.toggle('course-open', !!S.courseId);
     if (S.courseId && !hadCourse) { const x = $('course').querySelector('[data-act="course.close"].btn'); if (x) x.focus(); }
+    const hadProject = !!$('project').firstChild;
+    $('project').innerHTML = projectPanel(S.snap, !hadProject);
+    document.body.classList.toggle('project-open', !!S.projectId);
+    if (S.projectId && !hadProject) { const x = $('project').querySelector('[data-act="project.close"].btn'); if (x) x.focus(); }
     S.daySlide = null;
     // The water starts where it was and eases to its new level.
     document.querySelectorAll('.wv[data-to]').forEach((g) => {
@@ -1247,6 +1496,61 @@
       S.confirm = null; S.courseId = null;
       post('course.delete', { id: d.id }); render();
     },
+    'proj.filter': (d) => { S.projFilter = d.v; render(); },
+    'project.open': (d) => { S.projectId = d.id; S.projectEdit = false; S.pfColor = null; S.confirm = null; render(); },
+    'project.close': () => { if (S.custom === 'panel') S.custom = null; S.projectId = null; S.projectEdit = false; S.confirm = null; render(); },
+    'project.edit': () => { S.projectEdit = !S.projectEdit; S.pfColor = null; S.focus = S.projectEdit ? 'pf-name' : null; render(); },
+    'project.editoff': () => { S.projectEdit = false; render(); },
+    'project.color': (d) => {
+      S.pfColor = d.v;
+      document.querySelectorAll('.kn-swatch').forEach((b) => { const on = b.dataset.v === d.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    },
+    'project.save': () => {
+      const p = projectById(S.snap, S.projectId), name = val('pf-name').trim();
+      if (!p || !name) return;
+      const kind = (document.querySelector('input[name="pf-kind"]:checked') || {}).value || p.kind;
+      post('project.save', { id: p.id, name, kind, status: val('pf-status') || p.status, color: S.pfColor || p.color,
+        weeklyHours: Number(val('pf-hours')) || 0, deadline: val('pf-deadline'), description: val('pf-desc') });
+      S.projectEdit = false; render();
+    },
+    'project.delete': (d) => {
+      if (S.confirm !== 'project-' + d.id) { S.confirm = 'project-' + d.id; render(); return; }
+      S.confirm = null; S.projectId = null;
+      post('project.delete', { id: d.id }); render();
+    },
+    'project.day': (d) => {
+      const p = projectById(S.snap, d.id); if (!p) return;
+      const v = Number(d.v), days = p.days.includes(v) ? p.days.filter((x) => x !== v) : [...p.days, v];
+      post('project.schedule', { id: d.id, days });
+    },
+    'project.uncal': (d) => post('project.schedule', { id: d.id, time: '' }),
+    'project.log': (d) => post('project.log', { id: d.id, minutes: Number(d.v) }),
+    'custom.open': (d) => { S.custom = d.v; S.customError = null; S.focus = d.v === 'card' ? 'ct-project' : 'ct-from'; render(); },
+    'custom.close': () => { S.custom = null; S.customError = null; render(); },
+    'custom.save': () => {
+      const box = document.querySelector('.pj-custom'); if (!box) return;
+      const id = val('ct-project') || box.dataset.project, from = val('ct-from'), to = val('ct-to');
+      const msg = { id, date: val('ct-date') || S.snap.today, note: val('ct-note') };
+      if (from || to) {
+        if (!from || !to) { S.customError = 'Give both a start and an end, or a number of hours and minutes.'; render(); return; }
+        if (to <= from) { S.customError = 'The end has to be after the start (on the same day).'; render(); return; }
+        Object.assign(msg, { start: from, end: to });
+      } else {
+        const minutes = Math.round((Number(val('ct-h')) || 0) * 60 + (Number(val('ct-m')) || 0));
+        if (minutes <= 0 || minutes > 1440) { S.customError = 'Give a start and an end, or how long (hours and minutes).'; render(); return; }
+        msg.minutes = minutes;
+      }
+      if (msg.date > S.snap.today) { S.customError = 'Time can’t be logged on a day still to come.'; render(); return; }
+      post('project.log', msg);
+      S.custom = null; S.customError = null; render();
+    },
+    'timer.start': (d) => post('timer.start', { id: d.id }),
+    'timer.stop': () => post('timer.stop'),
+    'note.unlink': (d) => post('note.project', { id: d.id, projectId: '' }),
+    'workhours.day': (d) => {
+      const h = S.snap.projects.hours, v = Number(d.v);
+      post('workhours.set', { days: h.days.includes(v) ? h.days.filter((x) => x !== v) : [...h.days, v] });
+    },
     'notion.open': (d) => post('notion.open', { id: d.id }),
     'notion.sync': () => post('notion.sync'),
     'lesson.state': (d) => post('lesson.state', { id: d.id, state: d.v }),
@@ -1280,6 +1584,22 @@
     'area.rename': (el) => { post('area.rename', { index: Number(el.dataset.i), name: el.value }); S.editing = null; render(); },
     'book.save': () => ACT['book.save'](),
     'course.save': () => ACT['course.save'](),
+    'project.add': (el) => {
+      if (!el.value.trim()) return;
+      post('project.add', { name: el.value, kind: S.projFilter === 'personal' ? 'personal' : 'work' });
+      S.clearKey = el.dataset.key; el.value = '';
+    },
+    'project.save': () => ACT['project.save'](),
+    'custom.save': () => ACT['custom.save'](),
+    'project.note': (el) => {
+      if (!el.value.trim()) return;
+      post('note.add', { text: el.value, projectId: el.dataset.id });
+      S.focus = el.dataset.key; S.clearKey = el.dataset.key; el.value = '';
+    },
+    'project.lognote': (el) => {
+      post('project.log', { id: el.dataset.id, minutes: 30, note: el.value });
+      S.focus = el.dataset.key; S.clearKey = el.dataset.key; el.value = '';
+    },
     'lesson.add': (el) => {
       if (!el.value.trim()) return;
       post('lesson.add', { courseId: el.dataset.course, section: el.dataset.section, title: el.value });
@@ -1335,7 +1655,7 @@
       ACT[el.dataset.act] && ACT[el.dataset.act](el.dataset);
       return;
     }
-    if (S.snap && S.snap.day && !S.courseId && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(el.matches && el.matches('input, textarea, select'))) {
+    if (S.snap && S.snap.day && !S.courseId && !S.projectId && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(el.matches && el.matches('input, textarea, select'))) {
       e.preventDefault();
       const to = e.key === 'ArrowLeft' ? S.snap.day.prev : S.snap.day.next;
       if (to) ACT.day({ v: to, dir: e.key === 'ArrowLeft' ? 'prev' : 'next' });
@@ -1343,7 +1663,7 @@
     }
     if (e.key === 'Escape') {
       e.preventDefault();
-      if (S.courseId) { if (S.courseEdit) ACT['course.editoff'](); else ACT['course.close'](); } else if (S.snap && S.snap.day) ACT['day.close']();
+      if (S.custom) ACT['custom.close'](); else if (S.projectId) { if (S.projectEdit) ACT['project.editoff'](); else ACT['project.close'](); } else if (S.courseId) { if (S.courseEdit) ACT['course.editoff'](); else ACT['course.close'](); } else if (S.snap && S.snap.day) ACT['day.close']();
       else if (S.editing) { S.editing = null; render(); } else if (S.edit) { S.edit = false; render(); } else post('close');
       return;
     }
@@ -1359,6 +1679,10 @@
     if (what === 'theme') post('look.set', { theme: el.value });
     // Bed and wake are saved when you leave the field (below), not on every digit: a save
     // redraws the card and threw the cursor out of the time box mid-typing.
+    else if (what === 'calendar.shows') post('calendar.shows', { v: el.value });
+    else if (what === 'workhours') post('workhours.set', { start: val('wh-start'), end: val('wh-end') });
+    else if (what === 'project.time') post('project.schedule', { id: el.dataset.id, time: val('ps-time'), minutes: Number(val('ps-min')) || undefined });
+    else if (what === 'note.link') { if (el.value && S.projectId) post('note.project', { id: el.value, projectId: S.projectId }); }
     else if (what === 'course.time') post('course.schedule', { id: el.dataset.id, time: val('cs-time'), minutes: Number(val('cs-min')) || undefined });
     else if (el.dataset && el.dataset.slider) post('look.set', { [el.dataset.slider]: Number(el.value) });
   });
