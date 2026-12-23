@@ -5,7 +5,7 @@ made of widgets you can show, hide, resize and rearrange. The look is a choice o
 Glass (frosted cards, with Shade and Colour sliders) as the default.
 
 Drag a tab onto another to reorder them (Ctrl+Tab follows the new order). The Today hero greets you by name ("Good evening, Arjun."):
-set the name in **Settings** › **Character**, the tray menu's **Your name...**, or `Dashboard` > `ProfileName` in settings.json. The Today hero has a **Knowledge** button that opens the Knowledge tab and
+set the name in **Settings** › **Character**, or `Dashboard` > `ProfileName` in settings.json. The Today hero has a **Knowledge** button that opens the Knowledge tab and
 shows how many of today's study sessions are done.
 
 The hero has six designs, stepped through with **‹ ›** in its top-right corner: Classic, Quiet
@@ -19,20 +19,20 @@ Year, six other themes and the widget edit mode.
 
 ## Opening it
 
-- The tray menu: **Dashboard...**
+- The tray menu: **Open dashboard**, or **Settings...** to open it with Settings showing.
 - Double-clicking the tray icon. ("Call Chaathan now" is in the tray menu, and is the face button in the
   dashboard's top bar: he walks in over the dashboard.)
 - A global hotkey, **Ctrl+Alt+D** by default. It is `Dashboard.Hotkey` in `settings.json`.
 - Your voice:
   - Say "dashboard" while one of Chaathan's bubbles is waiting for an answer.
   - Say "Chaathan dashboard" at any other time. This is off by default: turn on
-    **Listen for "Chaathan dashboard"** in **Settings** › **Character** (or the tray menu). Only while it is on, the microphone
+    **Listen for "Chaathan dashboard"** in **Settings** › **Character**. Only while it is on, the microphone
     stays open, listening offline for those two words.
 - **Esc** or **×** closes it.
 
 ## Settings
 
-The gear in the top bar opens **Settings**, with the same settings as the tray menu in five groups:
+The gear in the top bar opens **Settings** (so does the tray's **Settings...**). Every setting is here, in five groups:
 
 - **Reminders**: the water reminder and how often, pause, waiting during calls, the battery alert.
 - **Character**: your name, which character, the side he comes from, where he stops, his size, sound,
@@ -44,8 +44,9 @@ The gear in the top bar opens **Settings**, with the same settings as the tray m
 - **App**: the speech bubble colours, the vitals widget, starting with Windows, the dashboard hotkey (shown;
   changed in settings.json), Bluetooth devices and the settings folder.
 
-The tray menu and the page change the same settings, so a change in one shows in the other. The page only
-asks: the app accepts only the tray's own choices.
+The page only asks: the app accepts only the listed choices and applies them itself. The tray menu is
+short: **Open dashboard**, **Call Chaathan now**, **Settings...**, **Pause for 1 hour** and **Quit**. It
+stays as the way back in, and Windows notifications come from it.
 
 ### Full screen or floating
 

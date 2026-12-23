@@ -384,8 +384,8 @@
     meetings(s) {
       const mt = s.meetings;
       const msg = {
-        setup: 'Set up Google Calendar from the tray menu: Meetings.',
-        signedOut: mt.message || 'Sign in to Google from the tray menu (Meetings) to see your meetings here.',
+        setup: 'Set up Google Calendar in Settings (the gear above): Meetings.',
+        signedOut: mt.message || 'Sign in to Google in Settings (the gear above): Meetings, to see your meetings here.',
         signingIn: 'Finish signing in in your browser…',
         loading: 'Reading your calendar…',
       }[mt.state];
@@ -1296,7 +1296,7 @@
     }
 
     const meetings = {
-      off: none('Connect Google Calendar from the tray menu (Meetings) to see meetings here.'),
+      off: none('Connect Google Calendar in Settings: Meetings, to see meetings here.'),
       loading: none('Reading your calendar…'),
     }[d.meetingsState] ?? (d.meetings.length
       ? `<ul class="ds-list ds-meet">${d.meetings.map((m) => `<li><b>${esc(m.time)}</b><span>${esc(m.subject)}${m.where ? `<em>${esc(m.where)}</em>` : ''}</span></li>`).join('')}</ul>`
@@ -1395,7 +1395,7 @@
           <button class="btn icon" data-act="close" aria-label="Close dashboard" title="Close (Esc)">×</button></div></div>`;
   }
 
-  // Sync with Notion now; shown once a token is kept (Notion sync › Use token from clipboard, in the tray menu).
+  // Sync with Notion now; shown once a token is kept (Settings › Notion › Use token from clipboard).
   function notionButton(n) {
     if (!n || !n.connected) return '';
     const label = n.syncing ? 'Syncing with Notion…' : `Sync with Notion now · ${n.status}`;
@@ -1957,6 +1957,11 @@
       S.win = { floating: !!m.floating, screens: Number(m.screens) || 1 };
       document.body.classList.toggle('floating', S.win.floating);
       if (S.snap) $('top').innerHTML = top();
+      return;
+    }
+    if (m && m.type === 'settings') { // the tray's "Settings...": open it, or keep the group already open
+      S.settings = S.settings || 'reminders';
+      render();
       return;
     }
     if (!m || m.type !== 'snapshot' || !m.data) return;

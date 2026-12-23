@@ -28,12 +28,12 @@ public partial class BluetoothWindow : Window
         ShowAlertSetting();
     }
 
-    /// <summary>Redraws after the alert limit changes in the tray menu.</summary>
+    /// <summary>Redraws after the alert limit changes in Settings.</summary>
     public void ShowAlertSetting()
     {
         AlertText.Text = _settings.BatteryAlertPercent > 0
             ? $"Notifies when a battery is below {_settings.BatteryAlertPercent}%."
-            : "Battery alert is off. Turn it on from the tray menu.";
+            : "Battery alert is off. Turn it on in the dashboard: Settings, Reminders.";
         if (_devices.Count > 0) Render();
     }
 

@@ -41,28 +41,39 @@ code-signed, so Windows SmartScreen may warn: **More info**, then **Run anyway**
 
 ## Tray menu (right-click)
 
-- **Next: Water at 10:45** shows when he will come next.
-- **Call Chaathan now** shows a preview. It doesn't change the schedule.
-- **Water reminder** turns it on or off. **Remind me every** sets 30, 45, 60 or 90 minutes.
+The tray menu is short. It is the way in, and back in if the dashboard can't open; Windows
+notifications come from it too.
+
+- **Next: Water at 10:45** shows when he will come next (and the next meeting, if any).
+- **Open dashboard** (also a double-click on the tray icon, or Ctrl+Alt+D).
+- **Call Chaathan now** shows a preview. It doesn't change the schedule. The dashboard's top bar
+  has the same button.
+- **Settings...** opens the dashboard with its Settings panel showing.
 - **Pause for 1 hour** / **Resume reminders**.
-- **Vitals widget** shows or hides the vitals widget (see below).
-- **Meetings** lists your Google Calendar meetings, signs in and out, and sets how you are
-  reminded (see below).
-- **Comes from** picks the left or right edge. **Stops at** sets how far in he comes: 10, 15 or 20%.
-- **Size** draws the character Small, Medium or Large, from the next appearance.
-- **Theme** draws the speech bubble and the vitals widget Light or Dark.
-- **Sound** turns the sound effects and recordings on or off.
-- **Answer by voice** lets you answer the bubble by speaking (see "Answering by voice" below).
-- **Wait while I'm on a call** (on by default): while a call app (Teams, a browser for Google
-  Meet, Zoom, Slack, Webex, Discord...) has an open microphone stream, reminders wait and come
-  once it closes, one of each. Meeting reminders come as a Windows notification instead. It asks
-  Windows' audio mixer which apps are recording; it never hears what is said. **Call Chaathan
-  now** still comes during a call.
-- **Hide me from screen sharing** (on by default) leaves the companion window out of screen
-  sharing, screenshots and recordings. You still see him. Turn it off to record him.
-- **Character** switches character. **Open my characters folder** is where you drop your own.
-- **Start with Windows** uses the per-user Run key, so no admin is needed.
-- **Open settings folder** opens `%AppData%\Chaathan` (`settings.json`, `log.txt`).
+- **Quit**.
+
+## Settings (in the dashboard)
+
+The gear in the dashboard's top bar opens Settings. Its groups:
+
+- **Reminders**: **Water reminder** on or off; **Remind me every** 30, 45, 60 or 90 minutes;
+  **Pause for 1 hour**; **Wait while I'm on a call** (on by default): while a call app (Teams, a
+  browser for Google Meet, Zoom, Slack, Webex, Discord...) has an open microphone stream, reminders
+  wait and come once it closes, one of each. Meeting reminders come as a Windows notification
+  instead. It asks Windows' audio mixer which apps are recording; it never hears what is said.
+  **Call Chaathan now** still comes during a call. **Battery alert** for Bluetooth devices.
+- **Character**: your name; **Character** switches character; **Comes from** picks the left or right
+  edge; **Stops at** sets how far in he comes: 10, 15 or 20%; **Size** draws him Small, Medium or
+  Large, from the next appearance; **Sound**; **Answer by voice** (see "Answering by voice" below);
+  **Listen for "Chaathan dashboard"**; **Hide me from screen sharing** (on by default) leaves the
+  companion window out of screen sharing, screenshots and recordings. You still see him. Turn it
+  off to record him. **My characters** opens the folder where you drop your own.
+- **Meetings**: your Google Calendar meetings, signing in and out, and how you are reminded (see below).
+- **Notion**: the sync (see [Notion.md](Notion.md)).
+- **App**: **Speech bubbles** draws the speech bubble and the vitals widget Light or Dark; **Vitals
+  widget** shows or hides it (see below); **Start with Windows** uses the per-user Run key, so no
+  admin is needed; the dashboard hotkey; **Bluetooth devices**; **Settings folder** opens
+  `%AppData%\Chaathan` (`settings.json`, `log.txt`).
 
 ## How an appearance works
 
@@ -123,7 +134,7 @@ The README describes the one-time setup. After you sign in:
 - **Morning agenda**: once a day, from 08:30 (`Meetings.AgendaAfter`), he peeks in with what's
   left today. He stays quiet on a weekend with no meetings.
 - He leaves out all-day events, cancelled ones, ones you declined, and ones marked "free".
-- **Meetings > Show meetings...** lists today and tomorrow, with the current meeting
+- **Settings > Meetings > Show meetings** lists today and tomorrow, with the current meeting
   highlighted, and has **Sign in**, **Sign out** and **Refresh**.
 
 The access is `calendar.readonly` only. The token is encrypted with Windows DPAPI in
@@ -136,7 +147,7 @@ meeting titles.
 
 The app ships with **Chaathan Fluid** (the default) and **Chaathan_original**; the installer includes exactly the files in
 `src/Chaathan.App/Characters/`. Any `<Name>.Character.xaml` in `Characters\` next to the exe, or in `%AppData%\Chaathan\Characters\`,
-shows up in the Character menu. The root must be a sized `Canvas` with the feet on its bottom edge.
+shows up in **Settings > Character**. The root must be a sized `Canvas` with the feet on its bottom edge.
 Named parts are optional. Names ignore case, `-` and `_`.
 
 | Purpose | Names (aliases from svg2xaml.py in brackets) |
