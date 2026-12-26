@@ -45,6 +45,22 @@ public sealed class DashboardTests
     }
 
     [Fact]
+    public void Dragged_sizes_are_kept_between_the_smallest_suggestion_and_four_by_four()
+    {
+        var layout = WidgetLayout.Normalize(
+        [
+            new() { Id = "water", Size = "3x3", Order = 0 },   // not a suggestion, but in range
+            new() { Id = "hero", Size = "1x1", Order = 1 },    // the date card needs two columns
+            new() { Id = "notes", Size = "5x1", Order = 2 },   // wider than the grid
+            new() { Id = "sleep", Size = "2xx", Order = 3 },
+        ]);
+
+        Assert.Equal(["3x3", "2x1", "1x2", "1x1"], layout.Take(4).Select(p => p.Size));
+        Assert.Equal((2, 1), (WidgetCatalog.Find("hero")!.MinCols, WidgetCatalog.Find("hero")!.MinRows));
+        Assert.Equal((3, 2), (WidgetCatalog.Find("weekcal")!.MinCols, WidgetCatalog.Find("weekcal")!.MinRows));
+    }
+
+    [Fact]
     public void Old_settings_without_a_dashboard_load_the_defaults()
     {
         var folder = Directory.CreateTempSubdirectory("chaathan-settings").FullName;

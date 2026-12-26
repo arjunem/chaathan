@@ -65,7 +65,7 @@ stays as the way back in, and Windows notifications come from it.
 
 ## Widgets
 
-| Tab | Widget | Sizes (columns × rows) |
+| Tab | Widget | Suggested sizes (columns × rows) |
 | --- | --- | --- |
 | Today | Today (date, greeting, day ring, next meeting) | 2×1, 2×2 |
 | | Calendar (month) | 1×1, 2×1, 1×2, 2×2 |
@@ -92,12 +92,21 @@ stays as the way back in, and Windows notifications come from it.
 | | Year heatmap (goals met per day) | 4×1 |
 
 The grid is 4 columns wide on a wide window and reflows as the window is resized: it keeps as
-many columns as fit at about 260 px each (down to one), a widget wider than the grid takes the
-whole row, and the widgets that no longer fit across wrap onto rows below. The grid scrolls when
-the widgets need more rows. **Edit widgets**
-turns on edit mode: widgets jiggle, **−** hides one, **+ name** in the top bar brings it back,
-the size button cycles through the sizes and dragging (or **‹ ›**) moves it. Every widget
-stays on its own tab.
+many columns as fit at about 260 px each (down to one), and a widget wider than the grid takes the
+whole row. Widgets are placed in order, each in the first place it fits, so a small one can drop
+into a gap earlier on. Then no hole is left that a neighbour can fill: the widget left of a gap
+grows right into it (else the one above grows down, the one to its right grows left, the one below
+grows up). A widget draws for the room it really has, and its insides follow the slot's size with
+container queries: lists go into columns when wide, numbers and padding shrink when narrow. The
+grid scrolls when the widgets need more rows.
+
+**Edit widgets** turns on edit mode: widgets jiggle, **−** hides one, **+ name** in the top bar
+brings it back, and dragging (or **‹ ›**) moves it. Drag the round handle at a widget's
+bottom-right corner to resize it: the size snaps to whole cells, from the widget's smallest
+suggested size up to 4 × 4, and the page reflows as you drag. The widget you resized last keeps its
+size and only grows into a hole when no other neighbour can, so making it smaller gives the room to
+the others. The size button steps through the suggested sizes in the table. Every widget stays on
+its own tab.
 
 Water counts itself: each **yes** to Chaathan's water reminder adds a glass, and the widget
 has −/+ too. Sleep, reading, notes, habits and life areas are entered on the dashboard. Google
@@ -231,8 +240,9 @@ from the Knowledge tab.
   `Dashboard.CalendarShows` in settings.json. Clicking a learning or project block opens it.
 - The day panel shows the time per project and the learning time of that day.
 - Projects, time, the timer and the working hours are kept in `journal.json` and merge like the rest:
-  projects and time entries by id, the timer and the working hours newest winning. They don't sync with
-  Notion yet.
+  projects and time entries by id, the timer and the working hours newest winning. Projects sync with
+  Notion and time is sent there: see [Notion sync](Notion.md#projects). The timer and the working hours
+  stay on the PC.
 
 ## Knowledge
 

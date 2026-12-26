@@ -1,7 +1,32 @@
 namespace Chaathan.Core;
 
-/// <summary>A widget the dashboard can show, the tab it lives on and the sizes it fits ("2x1" = 2 columns, 1 row).</summary>
-public sealed record WidgetKind(string Id, string Tab, string Label, string[] Sizes);
+/// <summary>
+/// A widget the dashboard can show, the tab it lives on and its suggested sizes ("2x1" = 2 columns, 1 row).
+/// Dragging its corner gives it any size from its smallest suggestion up to
+/// <see cref="MaxCols"/> × <see cref="MaxRows"/>; the size button steps through the suggestions.
+/// </summary>
+public sealed record WidgetKind(string Id, string Tab, string Label, string[] Sizes)
+{
+    public const int MaxCols = 4, MaxRows = 4;
+
+    public int MinCols => Sizes.Min(s => WidgetSize.Parse(s)!.Value.Cols);
+    public int MinRows => Sizes.Min(s => WidgetSize.Parse(s)!.Value.Rows);
+
+    /// <summary>The size in its usual spelling if this widget can take it, else null.</summary>
+    public string? Fit(string? size) => WidgetSize.Parse(size) is var (c, r)
+        && c >= MinCols && c <= MaxCols && r >= MinRows && r <= MaxRows ? $"{c}x{r}" : null;
+}
+
+public static class WidgetSize
+{
+    /// <summary>"3x2" as (3 columns, 2 rows); null for anything else.</summary>
+    public static (int Cols, int Rows)? Parse(string? size)
+    {
+        var parts = (size ?? "").Trim().Split('x');
+        return parts.Length == 2 && int.TryParse(parts[0], out var c) && int.TryParse(parts[1], out var r) && c > 0 && r > 0 && c < 100 && r < 100
+            ? (c, r) : null;
+    }
+}
 
 /// <summary>Where one widget is on this PC's dashboard. Kept in settings.json, not synced.</summary>
 public sealed class WidgetPlacement
@@ -135,7 +160,7 @@ public static class WidgetLayout
 
     /// <summary>
     /// A layout that can be trusted: each known widget once, in saved order, with a size it
-    /// fits. Unknown widgets go; ones added in a later version join at the end, showing.
+    /// can take (see <see cref="WidgetKind.Fit"/>). Unknown widgets go; ones added in a later version join at the end, showing.
     /// </summary>
     public static List<WidgetPlacement> Normalize(IEnumerable<WidgetPlacement>? saved)
     {
@@ -146,7 +171,7 @@ public static class WidgetLayout
             result.Add(new WidgetPlacement
             {
                 Id = kind.Id,
-                Size = kind.Sizes.Contains(p.Size) ? p.Size : kind.Sizes[0],
+                Size = kind.Fit(p.Size) ?? kind.Sizes[0],
                 Visible = p.Visible,
             });
         }

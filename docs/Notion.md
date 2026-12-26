@@ -1,6 +1,7 @@
 # Notion sync
 
-Notes, books and courses sync **both ways** with the Chaathan page in Notion; the daily log is **pushed only**;
+Notes, books, courses and projects sync **both ways** with the Chaathan page in Notion; the daily log and
+the project time log are **pushed only**;
 the learning log is **read** (sessions from AI chats) and gets this PC's study minutes.
 
 ## Set up (once per PC)
@@ -15,7 +16,8 @@ the learning log is **read** (sessions from AI chats) and gets this PC's study m
 
 The app finds the databases on the page by title: **Chaathan Notes**, **Chaathan Books**,
 **Chaathan Daily Log**, **Chaathan Devices**, and for the Knowledge tab **Chaathan Courses**,
-**Chaathan Lessons** and **Chaathan Learning Log** (these are optional: without them the rest still syncs). Don't rename them.
+**Chaathan Lessons** and **Chaathan Learning Log**, and for the Projects tab **Chaathan Projects** and
+**Chaathan Time Log** (these five are optional: without them the rest still syncs). Don't rename them.
 
 ## How it works
 
@@ -35,6 +37,19 @@ The app finds the databases on the page by title: **Chaathan Notes**, **Chaathan
 - The daily log has one row per device and day (last 30 days), so devices never overwrite each other.
   Water and reading are per-device logs, so these rows are a mirror: edits to them in Notion are not read back.
 - State lives in `notion-sync.json` next to the journal; deleting it only makes the next sync compare everything.
+
+## Projects
+
+- **Projects** are rows matched by `Item ID`, like courses: newest change wins, and a row typed by hand in
+  Notion is adopted. `Kind` is Work or Personal, `Status` is Active, Paused or Done, `Days` is a
+  multi-select (Mon…Sun). `Time` is text ("14:00"); empty, or not a time, keeps the project off the calendar.
+- To delete a project from Notion, tick `Deleted`: its timer stops and its notes become plain notes, as in the
+  app. A row removed from the table instead is sent again.
+- **Time Log** has one row per project, day and PC, with the day's minutes and notes, linked to its project.
+  It covers today and the 30 days before. It is a mirror: edits made there are not read back. When a
+  project is deleted its rows stay as they were.
+- The running timer (its time is sent once it stops), the working hours and a note's link to its project
+  stay on the PC. Time logged on another PC is in Notion, but isn't added to this PC's totals.
 
 ## Learning (the Knowledge tab)
 

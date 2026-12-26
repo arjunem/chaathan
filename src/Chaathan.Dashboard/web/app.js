@@ -24,6 +24,7 @@
     star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.7 5.6 6.3.9-4.5 4.4 1 6.1L12 17l-5.5 3 1-6.1L3 9.5l6.3-.9z"/></svg>',
     grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>',
     tick: '<svg viewBox="0 0 24 24" fill="none" stroke-width="3.5"><path d="M5 12l5 5 9-10"/></svg>',
+    grip: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M20 10 10 20M20 16l-4 4M20 4 4 20"/></svg>',
     resize: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>',
     pen: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/></svg>',
     min: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14"/></svg>',
@@ -430,7 +431,7 @@
               <button class="round" data-act="water" data-v="1" aria-label="One glass more">+</button>
             </div>
           </div>
-          ${w.size !== '1x1' ? `<div class="bars" style="align-self:stretch">${bars(wt.week, Math.max(wt.goal, 1))}</div>` : ''}
+          ${w.cols > 1 || w.rows > 1 ? `<div class="bars" style="align-self:stretch">${bars(wt.week, Math.max(wt.goal, 1))}</div>` : ''}
         </div></section>`;
     },
 
@@ -455,7 +456,7 @@
     },
 
     reading(s, w) {
-      const r = s.reading, b = r.book, large = w.size === '2x2';
+      const r = s.reading, b = r.book, large = w.rows > 1 && w.cols > 1;
       if (S.editing === 'book-new' || (S.editing === 'book-edit' && b)) return bookForm(S.editing === 'book-edit' ? b : null);
       const main = b ? bookNow(b, r, large) : `<div class="rd-book">
           <button class="bookcover blank" data-act="edit" data-v="book-new" aria-label="Add a book">+</button>
@@ -1005,7 +1006,7 @@
         ? `<div class="pj-day"><span>${esc(h.start)}</span><div class="pj-daybar"><span style="width:${h.dayPercent}%"></span><i style="left:${h.dayPercent}%"></i></div><span>${esc(h.end)}</span></div>
            <div class="muted">${h.inHours ? `Working hours · ${h.dayPercent}% gone` : h.dayPercent >= 100 ? 'Working day over' : 'Before working hours'}</div>`
         : '<div class="muted">Not a working day.</div>';
-      const tall = w.size !== '2x1';
+      const tall = w.rows > 1;
       const custom = S.custom === 'card';
       const addBtn = custom ? '' : '<button class="btn small" data-act="custom.open" data-v="card" title="Log time the timer didn’t catch">+ Custom time</button>';
       return `<section class="card pj-today${tall ? ' tall' : ''}">${head('loop', 'Timer and today', addBtn)}
@@ -1029,7 +1030,7 @@
           <div class="pj-stack">${seg(d.learning, 'l')}${seg(d.personal, 'p')}${seg(d.work, 'w')}</div>
           <small>${total ? hrs(total) : ''}</small><span>${esc(d.day.slice(0, 1))}</span></div>`;
       }).join('');
-      const targets = w.size === '2x2' ? `<div class="pj-targets">${pr.projects.filter((p) => p.status === 'Active').map((p) => {
+      const targets = w.rows > 1 ? `<div class="pj-targets">${pr.projects.filter((p) => p.status === 'Active').map((p) => {
         const t = p.weeklyHours * 60;
         return `<button class="pj-target" style="${cvars(p)}" data-act="project.open" data-id="${esc(p.id)}"><span><i class="kn-dot"></i>${esc(p.name)}</span>
           <span class="kn-bar"><span style="width:${t ? clamp(p.weekMinutes / t * 100, 0, 100) : 0}%"></span></span><b>${hrs(p.weekMinutes)}${t ? ` / ${p.weeklyHours}` : ''} h</b></button>`;
@@ -1244,7 +1245,7 @@
       ? `<div class="sp-btns"><button class="btn" data-act="setting.do" data-v="notionToken">Replace token</button>
           <button class="btn danger" data-act="notion.forget">${forget ? 'Click again to forget' : 'Forget token'}</button></div>`
       : `<button class="btn primary" data-act="setting.do" data-v="notionToken">Use token from clipboard</button>`;
-    return spHead('Notion', 'Notes, books and courses sync both ways with your Chaathan page in Notion.') +
+    return spHead('Notion', 'Notes, books, courses and projects sync both ways with your Chaathan page in Notion.') +
       `<div class="sp-lbl">Connection</div>` +
       spRow('Status', spStatus(n ? (on ? 'Connected · ' : '') + n.status : 'Not connected', on),
         `<button class="btn" data-act="notion.sync"${on && !n.syncing ? '' : ' disabled'}>${n && n.syncing ? 'Syncing…' : 'Sync now'}</button>`) +
@@ -1381,8 +1382,8 @@
         <label>COLOUR <input type="range" min="0" max="359" value="${l.hue}" data-slider="hue" aria-label="Background colour"></label>` : ''}</div>`;
     }
     return `<div class="brand"><span class="dot"></span><span class="lbl">Chaathan’s planner</span>
-        ${S.edit ? '<span class="hint">Drag to rearrange · − to hide · size to resize</span>' : ''}</div>
-      <nav class="tabs" role="tablist" aria-label="Pages">${tabList}</nav>
+        ${S.edit ? '<span class="hint">Drag to rearrange · drag a corner to resize · − to hide</span>' : ''}</div>
+      <nav class="tabs" aria-label="Pages"><div class="tabs-in" role="tablist">${tabList}</div></nav>
       <div class="tools">${tools}
         <button class="btn edit${S.edit ? ' primary' : ''}" data-act="editmode"${S.edit ? '' : ' title="Edit widgets" aria-label="Edit widgets"'}>${S.edit ? 'Done' : `${ICON.pen}<span class="txt">Edit widgets</span>`}</button>
         ${notionButton(s.notion)}
@@ -1408,21 +1409,82 @@
   function grid() {
     const list = S.snap.widgets.filter((w) => w.tab === S.tab && w.visible).sort((a, b) => a.order - b.order);
     if (!list.length) return `<div class="slot" style="grid-column:1 / -1"><section class="card"><div class="empty">Every widget on this page is hidden. Choose Edit widgets, then + to bring one back.</div></section></div>`;
-    return list.map((w) => {
-      const [c, r] = w.size.split('x').map(Number);
-      const edit = S.edit ? `<div class="cover"></div><span class="tag">${esc(w.label)}</span>
+    const boxes = pack(list, S.cols || 4);
+    return list.map((w, k) => {
+      const b = boxes[k], resizing = S.resize && S.resize.id === w.id;
+      const label = resizing ? `${w.label} · ${w.size.replace('x', '×')}` : w.label;
+      const edit = S.edit ? `<div class="cover"></div><span class="tag">${esc(label)}</span>
         <button class="minus" data-act="hide" data-id="${w.id}" aria-label="Hide ${esc(w.label)}">−</button>
         <div class="edits"><button data-act="move" data-id="${w.id}" data-v="-1" aria-label="Move ${esc(w.label)} earlier">‹</button>
           <button data-act="move" data-id="${w.id}" data-v="1" aria-label="Move ${esc(w.label)} later">›</button>
-          ${w.sizes.length > 1 ? `<button data-act="size" data-id="${w.id}" aria-label="Resize ${esc(w.label)}">${ICON.resize}${SIZE_NAMES[w.size] || ''} ${w.size.replace('x', '×')}</button>` : ''}</div>` : '';
+          ${w.sizes.length > 1 ? `<button data-act="size" data-id="${w.id}" aria-label="Resize ${esc(w.label)}">${ICON.resize}${SIZE_NAMES[w.size] || ''} ${w.size.replace('x', '×')}</button>` : ''}</div>
+        <span class="grip" title="Drag to resize" aria-hidden="true">${ICON.grip}</span>` : '';
+      // The widget draws for the room it really has, which can be more than its size after filling.
+      const shown = { ...w, size: `${b.w}x${b.h}`, cols: b.w, rows: b.h };
       let body;
-      try { body = W[w.id](S.snap, w); } catch (e) { body = `<section class="card"><div class="empty">This widget couldn’t be shown.</div></section>`; }
-      return `<div class="slot" data-id="${w.id}" data-c="${c}" data-r="${r}" draggable="${S.edit}" style="${spanStyle(c, r)}">${body}${edit}</div>`;
+      try { body = W[w.id](S.snap, shown); } catch (e) { body = `<section class="card"><div class="empty">This widget couldn’t be shown.</div></section>`; }
+      return `<div class="slot${resizing ? ' resizing' : ''}" data-id="${w.id}" data-c="${b.w}" data-r="${b.h}" draggable="${S.edit}"
+        style="grid-column:${b.x + 1} / span ${b.w};grid-row:${b.y + 1} / span ${b.h}">${body}${edit}</div>`;
     }).join('');
   }
 
-  // The grid reflows with the window: as many columns as fit (one to four), and a widget wider than
-  // the grid takes the whole row instead of stretching it.
+  const sizeOf = (w) => { const [c, r] = String(w.size).split('x').map(Number); return [c || 1, r || 1]; };
+
+  // Where each widget goes. In order, each takes the first place it fits, as CSS's "dense" packing
+  // would, so a small widget later on can go into a gap earlier. A widget wider than the grid takes
+  // the whole row. Then nothing is left empty that a neighbour can fill: a hole goes to the widget on
+  // its left (it grows right), else the one above (grows down), else the one on its right (grows
+  // left), else the one below (grows up). The widget last resized by hand (S.pinId) only grows when no
+  // other neighbour can, so making it smaller gives its room to the others.
+  function pack(list, cols) {
+    const cells = [];
+    const row = (y) => { while (cells.length <= y) cells.push(new Array(cols).fill(-1)); return cells[y]; };
+    const free = (x, y, w, h) => {
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (row(j)[i] !== -1) return false;
+      return true;
+    };
+    const mark = (x, y, w, h, k) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) row(j)[i] = k; };
+    const boxes = list.map((w, k) => {
+      const [c, r] = sizeOf(w), wide = Math.min(c, cols);
+      for (let y = 0; y < 1000; y++) {
+        for (let x = 0; x + wide <= cols; x++) {
+          if (free(x, y, wide, r)) { mark(x, y, wide, r, k); return { x, y, w: wide, h: r }; }
+        }
+      }
+      return { x: 0, y: 0, w: wide, h: r }; // not reached: there is always room further down
+    });
+    const height = Math.max(0, ...boxes.map((b) => b.y + b.h));
+    const at = (x, y) => (x < 0 || x >= cols || y < 0 || y >= height ? -2 : row(y)[x]);
+    // The strip a widget takes when it grows one cell in a direction, and how its box changes.
+    const GROW = {
+      right: (b) => [b.x + b.w, b.y, 1, b.h, () => { b.w++; }],
+      down: (b) => [b.x, b.y + b.h, b.w, 1, () => { b.h++; }],
+      left: (b) => [b.x - 1, b.y, 1, b.h, () => { b.x--; b.w++; }],
+      up: (b) => [b.x, b.y - 1, b.w, 1, () => { b.y--; b.h++; }],
+    };
+    const grow = (k, dir) => {
+      const [x, y, w, h, apply] = GROW[dir](boxes[k]);
+      if (x < 0 || y < 0 || x + w > cols || y + h > height || !free(x, y, w, h)) return false;
+      mark(x, y, w, h, k);
+      apply();
+      return true;
+    };
+    for (let changed = true; changed;) {
+      changed = false;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < cols; x++) {
+          if (row(y)[x] !== -1) continue;
+          const near = [[at(x - 1, y), 'right'], [at(x, y - 1), 'down'], [at(x + 1, y), 'left'], [at(x, y + 1), 'up']].filter(([k]) => k >= 0);
+          const pinned = ([k]) => list[k].id === S.pinId;
+          const tries = near.filter((n) => !pinned(n)).concat(near.filter(pinned));
+          if (tries.some(([k, dir]) => grow(k, dir))) changed = true;
+        }
+      }
+    }
+    return boxes;
+  }
+
+  // The grid reflows with the window: as many columns as fit (one to four).
   const MIN_COL = 260;
   function columnsFor(width) {
     const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap')) || 16;
@@ -1432,25 +1494,50 @@
     const g = $('grid');
     return g && g.clientWidth ? g.clientWidth - 24 : window.innerWidth - 48; // less the grid's own padding
   }
-  function spanStyle(c, r) {
-    const cols = S.cols || 4;
-    return `grid-column:span ${Math.min(c, cols)};grid-row:span ${r}`;
-  }
+  /** Sets the column count for the window's width; true when it changed, so the widgets need packing again. */
   function fitGrid() {
     const g = $('grid'), w = gridWidth();
-    if (!g || w <= 0) return; // minimised: keep the layout it had
+    if (!g || w <= 0) return false; // minimised: keep the layout it had
     const cols = columnsFor(w);
     g.style.setProperty('--cols', cols);
     g.dataset.cols = cols;
-    if (cols === S.cols) return;
+    if (cols === S.cols) return false;
     S.cols = cols;
-    g.querySelectorAll('.slot[data-c]').forEach((el) => { el.style.cssText = spanStyle(Number(el.dataset.c), Number(el.dataset.r)); });
+    return true;
   }
+  // The top bar. When the tabs don't all fit they scroll sideways: the strip keeps where it was
+  // scrolled across a redraw, keeps the open tab in view, and fades out at an edge with more
+  // tabs past it instead of cutting a tab off.
+  function drawTop() {
+    const was = document.querySelector('.tabs-in'), x = was ? was.scrollLeft : 0;
+    $('top').innerHTML = top();
+    const strip = document.querySelector('.tabs-in');
+    if (!strip) return;
+    strip.scrollLeft = x;
+    const on = strip.querySelector('[aria-selected="true"]');
+    if (on) {
+      const a = on.offsetLeft - strip.offsetLeft, b = a + on.offsetWidth;
+      if (a < strip.scrollLeft) strip.scrollLeft = a - 24;
+      else if (b > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = b - strip.clientWidth + 24;
+    }
+    fadeTabs();
+  }
+  function fadeTabs() {
+    const strip = document.querySelector('.tabs-in');
+    if (!strip) return;
+    const end = strip.scrollWidth - strip.clientWidth;
+    strip.classList.toggle('fade-l', strip.scrollLeft > 1);
+    strip.classList.toggle('fade-r', strip.scrollLeft < end - 1);
+  }
+  document.addEventListener('scroll', (e) => {
+    if (e.target.classList && e.target.classList.contains('tabs-in')) fadeTabs();
+  }, true);
+
   let fitQueued = false;
   window.addEventListener('resize', () => {
     if (fitQueued) return;
     fitQueued = true;
-    requestAnimationFrame(() => { fitQueued = false; fitGrid(); });
+    requestAnimationFrame(() => { fitQueued = false; fadeTabs(); if (fitGrid() && S.snap && !S.resize) render(); });
   });
 
   function render() {
@@ -1467,7 +1554,7 @@
 
     look();
     document.body.classList.toggle('editing', S.edit);
-    $('top').innerHTML = top();
+    drawTop();
     fitGrid();
     $('grid').innerHTML = grid();
     const hadDay = !!$('day').firstChild;
@@ -1726,7 +1813,10 @@
     hide: (d) => setLayout(S.snap.widgets.map((w) => (w.id === d.id ? { ...w, visible: false } : w))),
     show: (d) => setLayout(S.snap.widgets.map((w) => (w.id === d.id ? { ...w, visible: true } : w))),
     move: (d) => move(d.id, Number(d.v)),
-    size: (d) => setLayout(S.snap.widgets.map((w) => (w.id === d.id ? { ...w, size: w.sizes[(w.sizes.indexOf(w.size) + 1) % w.sizes.length] } : w))),
+    size: (d) => { // steps through the suggested sizes; a dragged size goes back to the first
+      S.pinId = d.id;
+      setLayout(S.snap.widgets.map((w) => (w.id === d.id ? { ...w, size: w.sizes[(w.sizes.indexOf(w.size) + 1) % w.sizes.length] } : w)));
+    },
   };
 
   const ENTER = {
@@ -1918,6 +2008,7 @@
 
   document.addEventListener('dragstart', (e) => {
     if (dragTab) return;
+    if (S.resize) { e.preventDefault(); return; }
     const slot = e.target.closest && e.target.closest('.slot');
     if (!S.edit || !slot) { e.preventDefault(); return; }
     S.dragId = slot.dataset.id;
@@ -1947,6 +2038,55 @@
     document.querySelectorAll('.slot.dragging, .slot.over').forEach((s) => s.classList.remove('dragging', 'over'));
   });
 
+  // ---- drag a widget's corner to resize it -----------------------------------------------------
+  // The size snaps to whole grid cells as the pointer moves, and the page redraws each time it
+  // changes, so the widgets around it make room or fill in as you go. It's saved on letting go.
+
+  document.addEventListener('pointerdown', (e) => {
+    const grip = S.edit && e.button === 0 && e.target.closest && e.target.closest('.grip');
+    if (!grip) return;
+    const slot = grip.closest('.slot'), w = S.snap.widgets.find((x) => x.id === slot.dataset.id);
+    if (!w) return;
+    e.preventDefault();
+    const gap = parseFloat(getComputedStyle($('grid')).columnGap) || 16;
+    const box = slot.getBoundingClientRect(), c = Number(slot.dataset.c), r = Number(slot.dataset.r);
+    const cols = S.cols || 4;
+    S.resize = {
+      id: w.id, x: e.clientX, y: e.clientY, c, r, saved: w.size,
+      stepX: (box.width + gap) / c, stepY: (box.height + gap) / r,
+      minC: Math.min(w.minCols || 1, cols), maxC: Math.max(Math.min(w.maxCols || 4, cols), Math.min(w.minCols || 1, cols)),
+      minR: w.minRows || 1, maxR: w.maxRows || 4,
+    };
+    // Start from the size it is shown at (filling can make that more than its saved size), so it
+    // doesn't jump when it stops filling for others.
+    w.size = `${clamp(c, S.resize.minC, S.resize.maxC)}x${clamp(r, S.resize.minR, S.resize.maxR)}`;
+    S.pinId = w.id;
+    document.body.classList.add('sizing');
+    render();
+  });
+  document.addEventListener('pointermove', (e) => {
+    const z = S.resize;
+    if (!z) return;
+    const c = clamp(z.c + Math.round((e.clientX - z.x) / z.stepX), z.minC, z.maxC);
+    const r = clamp(z.r + Math.round((e.clientY - z.y) / z.stepY), z.minR, z.maxR);
+    const w = S.snap.widgets.find((x) => x.id === z.id);
+    if (!w || w.size === `${c}x${r}`) return;
+    w.size = `${c}x${r}`;
+    render();
+  });
+  const endResize = () => {
+    const z = S.resize;
+    if (!z) return;
+    S.resize = null;
+    document.body.classList.remove('sizing');
+    const w = S.snap.widgets.find((x) => x.id === z.id);
+    if (w && w.size !== z.saved) setLayout(S.snap.widgets.slice()); // saves it
+    else render();
+  };
+  document.addEventListener('pointerup', endResize);
+  document.addEventListener('pointercancel', endResize);
+  window.addEventListener('blur', endResize);
+
   // ---- from C# ----------------------------------------------------------------------------------
 
   if (!host) {
@@ -1958,7 +2098,7 @@
     if (m && m.type === 'window') {
       S.win = { floating: !!m.floating, screens: Number(m.screens) || 1 };
       document.body.classList.toggle('floating', S.win.floating);
-      if (S.snap) $('top').innerHTML = top();
+      if (S.snap) drawTop();
       return;
     }
     if (m && m.type === 'settings') { // the tray's "Settings...": open it, or keep the group already open
