@@ -1,7 +1,13 @@
+<p align="center"><img src="docs/media/logo.png" alt="Chaathan" width="128"></p>
+
 # Chaathan
 
-A little desktop companion for Windows. Chaathan walks along the top of your taskbar and asks
-whether you have had some water.
+A personal desktop companion and day planner for Windows. Chaathan lives in your tray and on the
+edge of your screen, and a full-screen dashboard keeps your day in one place: water, sleep, reading,
+habits, notes, meetings, study, projects and time. He still walks along the taskbar when there is
+something to tell you, but he is no longer just a reminder app.
+
+<p align="center"><img src="docs/media/mascot.png" alt="Chaathan waving" width="240"></p>
 
 ![Chaathan asking you to drink water](docs/media/chaathan.png)
 
@@ -13,44 +19,58 @@ whether you have had some water.
 
 ## Features
 
-- Reminds you every 45 minutes, 9:00 to 18:00 on weekdays. The interval is in the dashboard's **Settings**;
-  the hours and days are in `settings.json`.
-- A jointed character who walks, turns, hops and sulks.
-- Sound effects, with a switch to turn them off.
-- Answer out loud: say "yes" (or "okay", "accept", "sheri", "kudichu") and "skip" (or
-  "next time", "later", "venda", "pinne"), or "join" for a meeting. A character can add its own
-  words in any language. It uses Windows' own offline speech recognizer, listens only
-  while the bubble is waiting for you, and can be turned off with **Answer by voice**.
-- A full-screen dashboard with Today, Week, Knowledge and Year tabs: a month calendar and today's meetings,
-  water (each "yes" to the water reminder adds a glass), sleep, reading, a notes checklist,
-  habits with streaks, a week calendar with the week in numbers, life-area scores with a radar,
-  and a year heatmap of goals met. Widgets can be hidden, resized and rearranged, and it has
-  seven themes, including a glass theme with shade and colour sliders. Open it by
-  clicking the tab on the right edge of the screen, double-clicking the tray icon, from the tray menu, with **Ctrl+Alt+D**, or by saying
-  "dashboard" while a bubble waits. See [the dashboard](docs/Dashboard.md).
-- **Knowledge**: learning courses with a syllabus checklist (sections and lessons you tick or skip),
-  a daily schedule, minutes, streaks, a study heatmap and a reminder 10 minutes before each session.
-  In a learning chat in Claude or ChatGPT, say **"Chaathan, save the plan"** to put the syllabus in
-  Notion, and **"Chaathan, log it"** after each session. See [the prompts](docs/Learning-Log-Prompt.md).
-- **Listen for "Chaathan dashboard"** (off by default) opens the dashboard by voice at any time.
-  While it is on, the microphone stays open, listening only for that phrase.
-- Stays out of your calls. While Teams, Google Meet (in a browser), Zoom or another call app has
-  the microphone, he waits and comes once the call is over; a meeting reminder comes as a Windows
-  notification instead. He is also left out of screen sharing, screenshots and recordings, so
-  the people on a call never see him. Both are in **Settings**: **Wait while I'm on a call** and
-  **Hide me from screen sharing** (turn that off to record him).
-- Small, medium and large sizes, from the left or right edge of the screen.
-- Light and dark themes.
-- Add your own characters, each with its own words and recorded voice.
-- Pause for an hour, or start with Windows.
-- A small vitals widget: CPU, RAM, process and thread counts with their peaks, and the top apps.
-- Lists connected Bluetooth devices with their battery level, and can notify you when a battery
-  drops below a limit you pick (**Battery alert** in Settings).
-- Reads your Google Calendar (read-only): lists today's and tomorrow's meetings, walks in a few
-  minutes before each one with a **Join** button, nudges you again as it starts, sends a Windows
-  notification, and tells you the day's meetings each morning. See [Meetings](#meetings).
-- Lives in the tray and never steals keyboard focus from your work (only the dashboard takes
-  focus, when you open it).
+### The dashboard
+
+A full-screen (or floating) planner with five tabs, made of widgets you can show, hide, resize
+and rearrange. Open it from the side tab, the tray, **Ctrl+Alt+D**, or by voice. See
+[the dashboard](docs/Dashboard.md).
+
+- **Today**: a greeting with your name and six hero designs, a month calendar, today's meetings
+  with **Join**, a notes checklist, water, sleep, reading and habits with streaks and days off.
+- **Week**: a week calendar (Google meetings, timed habits, study sessions, project blocks and
+  working hours) and the week in numbers.
+- **Knowledge**: learning courses with a syllabus checklist, a daily schedule, minutes, streaks,
+  a study heatmap and a reminder 10 minutes before each session. See
+  [the learning widgets](docs/Learning-Widgets.md).
+- **Projects**: work and personal projects with a start/stop timer, hours against a weekly target,
+  time per day, and working hours that feed the calendar.
+- **Year**: life-area scores with a radar and a year heatmap of goals met.
+- Seven themes, including a glass theme with shade and colour sliders; drag tabs to reorder them;
+  a daily summary from the calendar or the heatmap.
+
+### The companion
+
+- Walks, turns, hops and sulks along the top of your taskbar, with sound effects and his own voice.
+- Asks about water every 45 minutes, 9:00 to 18:00 on weekdays (interval in **Settings**); each
+  "yes" adds a glass on the dashboard.
+- **Voice**: answer out loud ("yes", "skip", "join", "dashboard") with Windows' offline speech
+  recognizer, which listens only while a bubble waits. Optionally listen for **"Chaathan
+  dashboard"** at any time (off by default).
+- Stays out of your calls: waits while Teams, Meet, Zoom or another call app has the microphone,
+  and is hidden from screen sharing and recordings.
+- Small, medium and large sizes, from the left or right edge; light and dark themes; your own
+  characters, each with its own words and recorded voice.
+
+### Everyday tools
+
+- **Side tab**: a thin tab on the screen edge. Click it to open the dashboard; right-click for quick
+  actions (add a glass of water, call Chaathan, pause, settings). It hides during full-screen apps
+  and calls.
+- **Meetings**: reads your Google Calendar (read-only), walks in before each meeting with **Join**,
+  nudges you as it starts, sends a Windows notification and gives a morning agenda.
+  See [Meetings](#meetings).
+- **Notion sync**: notes, books, courses and projects sync both ways with a Chaathan page in
+  Notion; the daily log and project time log are pushed, and learning sessions from your AI chats
+  are read. See [Notion sync](docs/Notion.md).
+- **Learning chats**: in a chat in Claude or ChatGPT, say **"Chaathan, save the plan"** to put a
+  syllabus in Notion and **"Chaathan, log it"** after each session. See
+  [the prompts](docs/Learning-Log-Prompt.md).
+- **Vitals widget**: CPU, RAM, process and thread counts with peaks, and the top apps.
+- **Bluetooth**: connected devices with battery level, and an alert when a battery drops below a
+  limit you pick.
+- **Settings** in the dashboard: reminders, character, meetings, Notion and app options in one place.
+- Lives in the tray, never steals keyboard focus (only the dashboard takes focus), can pause for an
+  hour and start with Windows.
 
 ## Install
 
@@ -76,7 +96,7 @@ dotnet run --project src/Chaathan.App
 
 ## Using it
 
-Chaathan's face sits in the tray, near the clock (it may be under the ^ arrow). Double-click it
+Chaathan's face (the red and gold circle) sits in the tray, near the clock (it may be under the ^ arrow). Double-click it
 to open the dashboard (Esc closes it). Right-click it for a short menu: **Open dashboard**, **Call
 Chaathan now**, **Settings...**, **Pause for 1 hour** and **Quit**. Every setting is in the dashboard's
 **Settings** (the gear in its top bar), which also has a **Call Chaathan now** button beside it.
@@ -121,8 +141,8 @@ schedule rules.
 
 | Folder | Contents |
 | --- | --- |
-| `src/Chaathan.App` | Tray icon, companion window, animation, sound, characters |
-| `src/Chaathan.Core` | Reminder schedule, settings, sound effects, dashboard journal and widgets |
+| `src/Chaathan.App` | Tray icon, side tab, companion window, animation, sound, characters |
+| `src/Chaathan.Core` | Reminder schedule, settings, sound effects, dashboard journal and widgets, Notion sync |
 | `src/Chaathan.Dashboard` | Dashboard window (WebView2) and its page in `web/` |
 | `tests/Chaathan.Tests` | Tests (`dotnet test`) |
 | `scripts` | Installer build |
