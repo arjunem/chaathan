@@ -1245,7 +1245,7 @@
       ? `<div class="sp-btns"><button class="btn" data-act="setting.do" data-v="notionToken">Replace token</button>
           <button class="btn danger" data-act="notion.forget">${forget ? 'Click again to forget' : 'Forget token'}</button></div>`
       : `<button class="btn primary" data-act="setting.do" data-v="notionToken">Use token from clipboard</button>`;
-    return spHead('Notion', 'Notes, books and courses sync both ways with your Chaathan page in Notion.') +
+    return spHead('Notion', 'Notes, books, courses and projects sync both ways with your Chaathan page in Notion.') +
       `<div class="sp-lbl">Connection</div>` +
       spRow('Status', spStatus(n ? (on ? 'Connected · ' : '') + n.status : 'Not connected', on),
         `<button class="btn" data-act="notion.sync"${on && !n.syncing ? '' : ' disabled'}>${n && n.syncing ? 'Syncing…' : 'Sync now'}</button>`) +

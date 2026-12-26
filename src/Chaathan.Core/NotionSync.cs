@@ -60,6 +60,12 @@ public sealed class NotionSyncState
     public Dictionary<string, DateTime> LogRows { get; set; } = [];
     /// <summary>This device's study minutes last written per course and day ("course|date" → fingerprint).</summary>
     public Dictionary<string, string> StudyDays { get; set; } = [];
+    public string? ProjectsId { get; set; }
+    public string? TimeLogId { get; set; }
+    /// <summary>Projects by id.</summary>
+    public Dictionary<string, SyncedItem> Projects { get; set; } = [];
+    /// <summary>This device's project minutes last written per project and day ("project|date" → fingerprint).</summary>
+    public Dictionary<string, string> WorkDays { get; set; } = [];
 }
 
 public sealed class NotionSyncStateStore(string folder)
@@ -113,6 +119,8 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
     public const string CoursesTitle = "Chaathan Courses";
     public const string LogTitle = "Chaathan Learning Log";
     public const string LessonsTitle = "Chaathan Lessons";
+    public const string ProjectsTitle = "Chaathan Projects";
+    public const string TimeLogTitle = "Chaathan Time Log";
     public const int DailyDays = 30;
     /// <summary>Day pages this recent are always read; older ones only when their edit time moved.</summary>
     public const int AlwaysReadDays = 3;
@@ -133,6 +141,10 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
     private sealed record LessonPush(Guid Id, Guid CourseId, string? PageId, JsonObject Props, DateTime LocalUpdated);
 
     private sealed record StudyPush(string Key, string? PageId, JsonObject Props, string Fingerprint);
+
+    private sealed record ProjectPush(Guid Id, string? PageId, JsonObject Props, DateTime LocalUpdated);
+
+    private sealed record WorkPush(string Key, Guid ProjectId, string? PageId, JsonObject Props, string Fingerprint);
 
     private sealed record Seen(Stamped Item, DateTime Edited, string BlockId, string PageId);
 
@@ -160,6 +172,9 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
         state.CoursesId ??= await api.FindDataSourceAsync(CoursesTitle, ct);
         state.LogId ??= await api.FindDataSourceAsync(LogTitle, ct);
         state.LessonsId ??= await api.FindDataSourceAsync(LessonsTitle, ct);
+        // So did projects.
+        state.ProjectsId ??= await api.FindDataSourceAsync(ProjectsTitle, ct);
+        state.TimeLogId ??= await api.FindDataSourceAsync(TimeLogTitle, ct);
 
         var pulled = 0;
         var pushed = 0;
@@ -291,9 +306,30 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
                 pulled++;
             }
 
-        // ---- read Notion: this system's days ----
-        var dayRows = new Dictionary<DateOnly, string>();
+        // ---- read Notion: projects ----
+        var projectRows = new Dictionary<Guid, NotionPage>();
+        var projectSeen = new Dictionary<Guid, (Stamped Item, DateTime Edited)>();
+        if (state.ProjectsId is { } projectsId)
+            foreach (var read in await api.QueryAsync(projectsId, null, ct))
+            {
+                if (NotionProps.GetText(read.Properties, "Name").Length == 0 && !NotionProps.GetBool(read.Properties, "Deleted")) continue;
+                var (id, page) = await WithItemIdAsync(read, ct);
+                projectRows[id] = page;
+                if (!state.Projects.TryGetValue(id.ToString(), out var s) || s.LastEdited != page.LastEdited)
+                {
+                    var project = ReadProject(page, id);
+                    remote.Projects.Add(project);
+                    projectSeen[id] = (project, page.LastEdited);
+                }
+            }
+
+        // ---- read Notion: this system's rows in the time log and the daily log ----
         var mineFilter = new JsonObject { ["property"] = "Device", ["rich_text"] = new JsonObject { ["equals"] = deviceId } };
+        var workRows = new Dictionary<string, string>(); // Item ID → page id
+        if (state.TimeLogId is { } timeLogId)
+            foreach (var page in await api.QueryAsync(timeLogId, (JsonObject)mineFilter.DeepClone(), ct))
+                workRows.TryAdd(NotionProps.GetText(page.Properties, "Item ID"), page.Id);
+        var dayRows = new Dictionary<DateOnly, string>();
         foreach (var page in await api.QueryAsync(state.DailyId, mineFilter, ct))
             if (NotionProps.GetDay(page.Properties, "Date") is { } day) dayRows.TryAdd(day, page.Id);
 
@@ -304,6 +340,8 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
         var coursePushes = new List<CoursePush>();
         var lessonPushes = new List<LessonPush>();
         var studyPushes = new List<StudyPush>();
+        var projectPushes = new List<ProjectPush>();
+        var workPushes = new List<WorkPush>();
         await onJournal(() =>
         {
             // A Learning Log row deleted in Notion takes its session out of the journal.
@@ -328,7 +366,11 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
             // Notion knows nothing of projects: a note edited there keeps the project it had here.
             foreach (var note in remote.Notes)
                 note.ProjectId ??= journal.Notes.FirstOrDefault(n => n.Id == note.Id)?.ProjectId;
+            foreach (var p in remote.Projects)
+                if (journal.Projects.FirstOrDefault(x => x.Id == p.Id) is { } local) p.Added = local.Added;
             journal.Merge(remote);
+            // A project deleted in Notion lets go of its timer and notes, as one deleted here does.
+            journal.ReleaseDeletedProjects(new Change(deviceId, DateTime.Now));
             foreach (var n in journal.Notes) VisitNote(n);
             foreach (var b in journal.Books) VisitBook(b);
             foreach (var x in journal.Lessons) VisitLesson(x);
@@ -336,6 +378,8 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
             var refreshed = journal.RefreshCourses(new Change(deviceId, DateTime.Now)) > 0;
             if (state.CoursesId is not null)
                 foreach (var x in journal.Courses) VisitCourse(x);
+            if (state.ProjectsId is not null)
+                foreach (var x in journal.Projects) VisitProject(x);
             if (pulled > 0 || refreshed) saveJournal();
 
             // This device's study minutes: one row per course and day, as the daily log does.
@@ -347,7 +391,7 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
                         if (journal.Courses.FirstOrDefault(x => x.Id == group.Key) is not { } course) continue;
                         var minutes = Math.Max(0, group.Sum(x => x.Minutes));
                         var key = $"{group.Key}|{d:yyyy-MM-dd}";
-                        var itemId = StudyRowId(group.Key, d).ToString();
+                        var itemId = DayRowId(group.Key, d).ToString();
                         var row = studyRows.GetValueOrDefault(itemId);
                         if (row is null && minutes == 0) continue;
                         var coursePage = courseRows.TryGetValue(course.Id, out var cp) ? cp.Id : null;
@@ -364,6 +408,36 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
                             ["Device"] = NotionProps.Rich(deviceId),
                         }, fingerprint));
                     }
+
+            // This device's project time: one row per project and day, for as far back as time can be
+            // logged. The rows of a deleted project stay as they are.
+            if (state.TimeLogId is not null)
+                foreach (var group in journal.Work
+                             .Where(x => x.DeviceId == deviceId && x.Date <= today && x.Date >= today.AddDays(-Journal.MaxLogDaysBack))
+                             .GroupBy(x => (x.ProjectId, x.Date)).OrderBy(g => g.Key.Date))
+                {
+                    if (journal.LiveProject(group.Key.ProjectId) is not { } project) continue;
+                    var minutes = Math.Max(0, group.Sum(x => x.Minutes));
+                    var date = group.Key.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                    var key = $"{project.Id}|{date}";
+                    var itemId = DayRowId(project.Id, group.Key.Date).ToString();
+                    var row = workRows.GetValueOrDefault(itemId);
+                    if (row is null && minutes == 0) continue;
+                    var note = string.Join("; ", group.Select(x => x.Note).Where(n => n.Length > 0).Distinct());
+                    var fingerprint = string.Join('|', minutes, project.Name, SystemName, note);
+                    var projectPage = projectRows.TryGetValue(project.Id, out var pp) ? pp.Id : null;
+                    if (row is not null && state.WorkDays.TryGetValue(key, out var last) && last == $"{projectPage}|{fingerprint}") continue;
+                    workPushes.Add(new WorkPush(key, project.Id, row, new JsonObject
+                    {
+                        ["Entry"] = NotionProps.Title($"{date} · {project.Name} · {SystemName}"),
+                        ["Date"] = NotionProps.Date((DateOnly?)group.Key.Date),
+                        ["Minutes"] = NotionProps.Number(minutes),
+                        ["Notes"] = NotionProps.Rich(note),
+                        ["Item ID"] = NotionProps.Rich(itemId),
+                        ["Device"] = NotionProps.Rich(deviceId),
+                        ["System"] = NotionProps.Rich(SystemName),
+                    }, fingerprint));
+                }
 
             var habits = journal.LiveHabits.ToList();
             for (var d = today.AddDays(-DailyDays + 1); d <= today; d = d.AddDays(1))
@@ -472,6 +546,21 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
                 coursePushes.Add(new CoursePush(item.Id, courseRows.TryGetValue(item.Id, out var row) ? row.Id : null, CourseProps(item), item.UpdatedAt));
         }
 
+        void VisitProject(Project item)
+        {
+            var key = item.Id.ToString();
+            if (projectSeen.TryGetValue(item.Id, out var c) && ReferenceEquals(c.Item, item))
+            {
+                state.Projects[key] = new SyncedItem { LastEdited = c.Edited, LocalUpdated = item.UpdatedAt };
+                pulled++;
+                return;
+            }
+            var inSync = projectRows.TryGetValue(item.Id, out var row) && !projectSeen.ContainsKey(item.Id)
+                && state.Projects.TryGetValue(key, out var s) && s.LocalUpdated == item.UpdatedAt;
+            if (!inSync)
+                projectPushes.Add(new ProjectPush(item.Id, row?.Id, ProjectProps(item), item.UpdatedAt));
+        }
+
         // ---- write Notion: notes ----
         var touched = new HashSet<string>();
         foreach (var p in notePushes)
@@ -558,6 +647,24 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
             if (p.PageId is null) await api.CreateAsync(state.LogId!, p.Props, ct);
             else await api.UpdateAsync(p.PageId, p.Props, ct);
             state.StudyDays[p.Key] = p.Fingerprint;
+            pushed++;
+        }
+        foreach (var p in projectPushes)
+        {
+            var written = p.PageId is null
+                ? await api.CreateAsync(state.ProjectsId!, p.Props, ct)
+                : await api.UpdateAsync(p.PageId, p.Props, ct);
+            state.Projects[p.Id.ToString()] = new SyncedItem { LastEdited = written.LastEdited, LocalUpdated = p.LocalUpdated };
+            projectRows[p.Id] = written;
+            pushed++;
+        }
+        foreach (var p in workPushes)
+        {
+            var projectPage = projectRows.TryGetValue(p.ProjectId, out var row) ? row.Id : null;
+            p.Props["Project"] = NotionProps.Relation(projectPage is null ? [] : [projectPage]);
+            if (p.PageId is null) await api.CreateAsync(state.TimeLogId!, p.Props, ct);
+            else await api.UpdateAsync(p.PageId, p.Props, ct);
+            state.WorkDays[p.Key] = $"{projectPage}|{p.Fingerprint}";
             pushed++;
         }
         foreach (var d in days)
@@ -689,10 +796,10 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
     /// <summary>A Notion id without dashes, in lower case, to compare ids written either way.</summary>
     private static string Bare(string id) => id.Replace("-", "", StringComparison.Ordinal).ToLowerInvariant();
 
-    /// <summary>The Item ID of this device's minutes row for a course and day: the same every sync.</summary>
-    private Guid StudyRowId(Guid courseId, DateOnly day)
+    /// <summary>The Item ID of this device's minutes row for a course or project and day: the same every sync.</summary>
+    private Guid DayRowId(Guid ownerId, DateOnly day)
     {
-        var bytes = System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes($"{deviceId}|{courseId}|{day:yyyy-MM-dd}"));
+        var bytes = System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes($"{deviceId}|{ownerId}|{day:yyyy-MM-dd}"));
         return new Guid(bytes);
     }
 
@@ -718,6 +825,52 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
         ["Device"] = NotionProps.Rich(x.DeviceId),
         ["System"] = NotionProps.Rich(NameOf(x.DeviceId)),
     };
+
+    // ---- projects ----
+
+    private JsonObject ProjectProps(Project x) => new()
+    {
+        ["Name"] = NotionProps.Title(x.Deleted || x.Name.Length == 0 ? "(deleted)" : x.Name),
+        ["Kind"] = NotionProps.Select(x.Kind.ToString()),
+        ["Status"] = NotionProps.Select(x.Status),
+        ["Color"] = NotionProps.Rich(x.Color),
+        ["Weekly hours"] = NotionProps.Number(x.WeeklyHours),
+        ["Deadline"] = NotionProps.Date(x.Deadline),
+        ["Description"] = NotionProps.Rich(x.Description),
+        ["Days"] = NotionProps.MultiSelect(Journal.MondayFirst.Where(x.Days.Contains).Select(d => DayNames[(int)d])),
+        ["Time"] = NotionProps.Rich(x.Time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? ""),
+        ["Block minutes"] = NotionProps.Number(x.Minutes),
+        ["Deleted"] = NotionProps.Check(x.Deleted),
+        ["Item ID"] = NotionProps.Rich(x.Id.ToString()),
+        ["Device"] = NotionProps.Rich(x.DeviceId),
+        ["System"] = NotionProps.Rich(NameOf(x.DeviceId)),
+    };
+
+    private static Project ReadProject(NotionPage page, Guid id)
+    {
+        var p = page.Properties;
+        var deleted = NotionProps.GetBool(p, "Deleted");
+        var color = NotionProps.GetText(p, "Color");
+        var status = NotionProps.GetSelect(p, "Status");
+        return new Project
+        {
+            Id = id,
+            Name = deleted ? "" : Clip(NotionProps.GetText(p, "Name").ReplaceLineEndings(" "), Journal.MaxName),
+            Kind = NotionProps.GetSelect(p, "Kind") == nameof(ProjectKind.Personal) ? ProjectKind.Personal : ProjectKind.Work,
+            Status = Journal.Statuses.Contains(status) ? status : "Active",
+            Color = Journal.IsColor(color) ? color.ToUpperInvariant() : Project.Palette[0],
+            WeeklyHours = Math.Round(Math.Clamp(NotionProps.GetNumber(p, "Weekly hours") ?? 0, 0, Journal.MaxWeeklyHours) * 2) / 2,
+            Deadline = NotionProps.GetDay(p, "Deadline"),
+            Description = deleted ? "" : Clip(NotionProps.GetText(p, "Description").ReplaceLineEndings(" "), Journal.MaxText),
+            Days = [.. Journal.MondayFirst.Where(d => NotionProps.GetMultiSelect(p, "Days").Contains(DayNames[(int)d], StringComparer.OrdinalIgnoreCase))],
+            Time = TimeOnly.TryParseExact(NotionProps.GetText(p, "Time"), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : null,
+            Minutes = (int)Math.Clamp(NotionProps.GetNumber(p, "Block minutes") ?? 60, 15, 600),
+            Added = DateOnly.FromDateTime(page.Created.ToLocalTime()),
+            Deleted = deleted,
+            UpdatedAt = page.LastEdited,
+            DeviceId = NotionProps.GetText(p, "Device") is { Length: > 0 } device ? device : "notion",
+        };
+    }
 
     private static readonly string[] StatusNames = ["To do", "Done", "Skipped"];
 

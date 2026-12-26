@@ -145,13 +145,20 @@ public sealed partial class Journal
         if (LiveProject(id) is not { } p) return false;
         (p.Deleted, p.Name, p.Description) = (true, "", "");
         p.Touch(c);
-        if (Timer.ProjectId == id) StopTimer(c);
-        foreach (var note in Notes.Where(n => n.ProjectId == id))
+        ReleaseDeletedProjects(c);
+        return true;
+    }
+
+    /// <summary>Stops the timer and unlinks the notes of deleted projects, also those deleted elsewhere.</summary>
+    public void ReleaseDeletedProjects(Change c)
+    {
+        var deleted = Projects.Where(p => p.Deleted).Select(p => p.Id).ToHashSet();
+        if (Timer.ProjectId is { } running && deleted.Contains(running)) StopTimer(c);
+        foreach (var note in Notes.Where(n => n.ProjectId is { } id && deleted.Contains(id)))
         {
             note.ProjectId = null;
             note.Touch(c);
         }
-        return true;
     }
 
     /// <summary>Minutes spent on a day, on one project (or all projects with null).</summary>

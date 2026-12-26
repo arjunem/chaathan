@@ -240,8 +240,9 @@ from the Knowledge tab.
   `Dashboard.CalendarShows` in settings.json. Clicking a learning or project block opens it.
 - The day panel shows the time per project and the learning time of that day.
 - Projects, time, the timer and the working hours are kept in `journal.json` and merge like the rest:
-  projects and time entries by id, the timer and the working hours newest winning. They don't sync with
-  Notion yet.
+  projects and time entries by id, the timer and the working hours newest winning. Projects sync with
+  Notion and time is sent there: see [Notion sync](Notion.md#projects). The timer and the working hours
+  stay on the PC.
 
 ## Knowledge
 
