@@ -48,7 +48,22 @@ Bump the version, build `releases\Chaathan-win-Setup.exe`, and reinstall it over
 - Check: `(Get-Item "$env:LOCALAPPDATA\Chaathan\current\Chaathan.exe").VersionInfo.ProductVersion`
   starts with the new version, and `Get-Process Chaathan` shows it running from that path.
 
-## 4. Report
+## 4. Commit the version change
+
+Only after step 3's checks pass. Commit the `<Version>` line and nothing else, on the current
+branch:
+
+- Run `git diff HEAD -- src/Chaathan.App/Chaathan.App.csproj`. The `<Version>` line must be the
+  only change. If the file has other changes, don't commit: tell the user and leave it to them.
+- Commit by path, which leaves out all other changes, even staged ones. Never use `git add -A`
+  or `git commit -a`:
+  `git commit -m "chore: bump version to <version>" -- src/Chaathan.App/Chaathan.App.csproj`
+  (add the session's usual attribution lines to the message, if any).
+- Check that `git show --stat HEAD` lists only that file, with 1 insertion and 1 deletion.
+- Don't push unless the user asks.
+
+## 5. Report
 
 In a few lines: old → new version, tests passed (count), installer path, installed version
-running. Don't commit or push unless the user asks; say that the version change is uncommitted.
+running, and the version commit (hash and branch, not pushed). If other changes went into the
+release, say that they are still uncommitted.
