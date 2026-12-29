@@ -1,7 +1,10 @@
 * { box-sizing: border-box; min-width: 0; }
+/* How far the bottom bar is from the edge. An iPhone keeps 34px for its home line, which only needs the lowest part of it. */
+:root { --low: calc(16px + env(safe-area-inset-bottom)); }
+@supports (-webkit-touch-callout: none) { :root { --low: max(16px, calc(env(safe-area-inset-bottom) - 12px)); } }
 html { height: 100%; -webkit-text-size-adjust: 100%; }
 body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font: 16px/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(110px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(94px + var(--low)) env(safe-area-inset-left); }
 .wall { position: fixed; inset: 0; z-index: -1; background: var(--wall), var(--bg); }
 /* Behind the camera cutout in full screen. No height where the page starts below the phone's own bar. */
 body::before { content: ""; position: fixed; z-index: 1; inset: 0 0 auto; height: env(safe-area-inset-top); background: rgba(0, 0, 0, .25); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
@@ -74,12 +77,12 @@ input::placeholder { color: var(--faint); opacity: 1; }
 #notes input { background: var(--card); flex: 1; }
 #notes form .btn { min-height: 48px; }
 
-nav { position: fixed; z-index: 1; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 460px; margin: 0 auto; padding: 5px;
+nav { position: fixed; z-index: 1; left: 16px; right: 16px; bottom: var(--low); max-width: 460px; margin: 0 auto; padding: 5px;
   display: flex; gap: 4px; border-radius: 30px; background: var(--sheet); border: 1px solid var(--line); }
 nav button { flex: 1; min-height: 50px; border: none; border-radius: 25px; background: none; font-weight: 600; }
 nav button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 
-.toast { position: fixed; z-index: 2; left: 16px; right: 16px; bottom: calc(90px + env(safe-area-inset-bottom)); max-width: 460px; margin: 0 auto; min-height: 52px; padding: 4px 6px 4px 18px;
+.toast { position: fixed; z-index: 2; left: 16px; right: 16px; bottom: calc(74px + var(--low)); max-width: 460px; margin: 0 auto; min-height: 52px; padding: 4px 6px 4px 18px;
   border-radius: 18px; background: var(--ink); color: var(--bg); display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; font-weight: 600; }
 .toast button { min-height: 44px; padding: 0 12px; border: none; background: none; text-decoration: underline; font-weight: 600; flex: none; }
 
