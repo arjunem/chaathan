@@ -260,12 +260,38 @@
     e.value = form[key];
     return h('label', { class: 'field' }, h('span', null, label), e);
   };
+  const DAY = 24 * 60;
+  const long = (m) => (m < 60 ? m + ' min' : hm(m));
+  const saveLabel = (form) => (form.minutes ? 'Save ' + long(form.minutes) : 'Save');
+  /** The minutes in the two boxes of a total ("1.5" or "1,5" hours is fine), or 0 when they don't make one. */
+  const typed = ({ hours, mins }) => {
+    const [a, b] = [hours, mins].map((v) => Number(v.trim().replace(',', '.')));
+    const m = Math.round(a * 60 + b);
+    return a >= 0 && b >= 0 && m >= 1 && m <= DAY ? m : 0;
+  };
   const minutesPicker = (form, redraw) => {
-    const set = (m) => { form.minutes = Math.max(5, Math.min(600, m)); redraw(); };
+    // The buttons and the typed total set the same minutes. Whichever was used last counts.
+    const set = (m) => { form.minutes = form.picked = Math.max(5, Math.min(DAY, m)); form.hours = form.mins = ''; redraw(); };
+    const count = h('b'), under = h('span');
+    const show = () => { count.textContent = form.minutes || '–'; under.textContent = 'minutes' + (form.minutes >= 60 ? ` (${hm(form.minutes)})` : ''); };
+    show();
+    const box = (key, unit) => {
+      const e = h('input', { inputmode: 'decimal', maxlength: 5, autocomplete: 'off', enterkeyhint: 'done', placeholder: '0', 'data-key': key, oninput: () => {
+        form[key] = e.value;
+        form.minutes = form.hours.trim() || form.mins.trim() ? typed(form) : form.picked;
+        // Drawing the whole sheet again would close the phone's keyboard, so only what changed is set.
+        show();
+        for (const b of sheet.querySelectorAll('[data-key^="Quick pick"]')) b.setAttribute('aria-pressed', b.textContent === String(form.minutes));
+        sheet.querySelector('[data-key="save"]').textContent = saveLabel(form);
+      } });
+      e.value = form[key];
+      return h('label', null, e, unit);
+    };
     return [
-      h('div', { class: 'row count' }, button('btn', '−', () => set(form.minutes - 5), { 'aria-label': '5 minutes less', 'data-key': 'less' }),
-        h('p', { 'aria-live': 'polite' }, h('b', null, String(form.minutes)), 'minutes'), button('btn', '+', () => set(form.minutes + 5), { 'aria-label': '5 minutes more', 'data-key': 'more' })),
+      h('div', { class: 'row count' }, button('btn', '−', () => set((form.minutes || form.picked) - 5), { 'aria-label': '5 minutes less', 'data-key': 'less' }),
+        h('p', { 'aria-live': 'polite' }, count, under), button('btn', '+', () => set((form.minutes || form.picked) + 5), { 'aria-label': '5 minutes more', 'data-key': 'more' })),
       seg('Quick pick', [15, 30, 45, 60, 90], form.minutes, set),
+      h('fieldset', { class: 'field' }, h('legend', null, 'Or type the total'), h('div', { class: 'total' }, box('hours', 'hours'), box('mins', 'min'))),
       seg('Day', ['Today', 'Yesterday'], form.day, (d) => { form.day = d; redraw(); }),
     ];
   };
@@ -286,20 +312,21 @@
   /** Logs minutes on a project or course, with an undo. */
   async function logMinutes(form, item, kind, body) {
     const date = day(form.day === 'Yesterday' ? 1 : 0), minutes = form.minutes;
+    if (!minutes) throw new Error('Type a total between 1 minute and 24 hours.');
     const add = (by) => { if (thisWeek(date)) item.minutes += by; };
     const { page } = await write('POST', kind, { id: form.id, date, minutes, ...body });
     add(minutes);
-    toast(`Logged ${minutes} min to ${item.name}`, () => {
+    toast(`Logged ${long(minutes)} to ${item.name}`, () => {
       changes++; add(-minutes); draw();
       write('DELETE', `${kind}/${page}`).then(() => toast('Undone'), (e) => { changes++; add(minutes); draw(); toast(e.message); });
     });
   }
 
   function openTime(p) {
-    const form = current = { id: newId(), minutes: 45, day: 'Today', note: '' };
+    const form = current = { id: newId(), minutes: 45, picked: 45, hours: '', mins: '', day: 'Today', note: '' };
     openSheet(p.name, (redraw) => [
       ...(data.canLogTime && p.status !== 'Done' ? [...minutesPicker(form, redraw), input('What did you do? (optional)', form, 'note', 500),
-        ...saver(form, `Save ${form.minutes} min`, redraw, () => logMinutes(form, p, 'time', { project: p.page, note: form.note }))]
+        ...saver(form, saveLabel(form), redraw, () => logMinutes(form, p, 'time', { project: p.page, note: form.note }))]
         : [empty(data.canLogTime ? 'This project is done. Make it active to log time.' : 'Can’t find “Chaathan Time Log” in Notion.')]),
       seg('Project status (saves when tapped)', ORDER, p.status, (s) => {
         if (s === p.status) return;
@@ -311,12 +338,12 @@
   }
 
   function openSession(c) {
-    const form = current = { id: newId(), minutes: 30, day: 'Today', takeaway: '', confidence: null };
+    const form = current = { id: newId(), minutes: 30, picked: 30, hours: '', mins: '', day: 'Today', takeaway: '', confidence: null };
     openSheet(c.name, (redraw) => (data.canLogStudy ? [
       ...minutesPicker(form, redraw),
       seg('How sure do you feel? (1 to 5, optional)', [1, 2, 3, 4, 5], form.confidence, (v) => { form.confidence = form.confidence === v ? null : v; redraw(); }),
       input('Key takeaway (optional)', form, 'takeaway', 500),
-      ...saver(form, `Save ${form.minutes} min`, redraw, () => logMinutes(form, c, 'session', { course: c.page, takeaway: form.takeaway, confidence: form.confidence })),
+      ...saver(form, saveLabel(form), redraw, () => logMinutes(form, c, 'session', { course: c.page, takeaway: form.takeaway, confidence: form.confidence })),
     ] : [empty('Can’t find “Chaathan Learning Log” in Notion.')]));
   }
 

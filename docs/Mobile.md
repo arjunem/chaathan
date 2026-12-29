@@ -3,7 +3,7 @@
 A small web page for a phone or tablet, to update projects, learning and notes away from the PC. It reads and
 writes the same Notion databases the PC app syncs with ([Notion.md](Notion.md)), so the PC doesn't have to be on.
 
-- **Projects**: log time (today or yesterday), set Active / Paused / Done, add a project.
+- **Projects**: log time (today or yesterday; pick minutes or type one total in hours and minutes), set Active / Paused / Done, add a project.
 - **Learning**: tick lessons, log a session with minutes, confidence and a takeaway.
 - **Notes**: add and tick notes. It shows the notes of the last 14 days (at most 15 day pages).
 - **Theme**: the dashboard's 12 themes, remembered on each device.
