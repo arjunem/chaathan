@@ -9,7 +9,7 @@
     <RootNamespace>Chaathan.App</RootNamespace>
     <AssemblyName>Chaathan</AssemblyName>
     <ApplicationIcon>Assets\chaathan.ico</ApplicationIcon>
-    <Version>1.1.6</Version>
+    <Version>1.1.7</Version>
     <!-- Our own Main, so Velopack runs before WPF starts. -->
     <StartupObject>Chaathan.App.Program</StartupObject>
     <!-- The app is in English: leave out the 13 translations of WPF's and the packages' own
