@@ -1,10 +1,14 @@
 {
   "name": "chaathan",
-  "main": "src/worker.js",
+  "main": "src/index.js",
   "compatibility_date": "2026-12-01",
   // The page needs sign-in at its one address; no preview addresses.
   "workers_dev": true,
   "preview_urls": false,
-  "assets": { "directory": "./public/", "run_worker_first": ["/api/*"] }
+  // The page's files go into the Worker as they are. Don't use "assets": see src/index.js.
+  "rules": [
+    { "type": "Text", "globs": ["**/public/*.html", "**/public/*.css", "**/public/*.js", "**/public/*.webmanifest"], "fallthrough": false },
+    { "type": "Data", "globs": ["**/public/*.png"], "fallthrough": false }
+  ]
   // NOTION_TOKEN is a secret, set in the Cloudflare dashboard: see docs/Mobile.md. Never put it here.
 }

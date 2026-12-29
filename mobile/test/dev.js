@@ -1,6 +1,7 @@
 // Try the page on this PC with made-up data: `node test/dev.js`, then http://localhost:8787
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { HEADERS } from '../src/headers.js';
 import worker from '../src/worker.js';
 import { sample } from './sample.js';
 
@@ -20,7 +21,6 @@ createServer(async (req, res) => {
   const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
   if (!/^[\w-]+\.\w+$/.test(name)) return res.writeHead(404).end();
   try {
-    const csp = (await readFile(new URL('../public/_headers', import.meta.url), 'utf8')).match(/Content-Security-Policy: (.*)/)[1].trim();
-    res.writeHead(200, { 'content-type': types[name.split('.').pop()], 'content-security-policy': csp }).end(await readFile(new URL('../public/' + name, import.meta.url)));
+    res.writeHead(200, { 'content-type': types[name.split('.').pop()], ...HEADERS }).end(await readFile(new URL('../public/' + name, import.meta.url)));
   } catch { res.writeHead(404).end(); }
 }).listen(Number(process.env.PORT) || 8787, '127.0.0.1', () => console.log('http://localhost:' + (process.env.PORT || 8787)));

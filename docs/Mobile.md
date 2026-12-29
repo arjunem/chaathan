@@ -21,7 +21,7 @@ sign-in) 50 users. Cloudflare may ask for payment details when you first turn on
    insert content), and add it to the Chaathan page (**•••** → **Connections**). A connection of its own can be
    revoked without touching the PC. Copy its token.
 2. **Deploy.** In the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), **Workers & Pages**:
-   create a Worker by importing this Git repository. Name: `chaathan`. Root directory: `mobile`. Build command: empty.
+   create a Worker by importing this Git repository. Name: `chaathan`. Root directory: `mobile` (not `mobile/*`). Build command: empty.
    Deploy command: `npx wrangler deploy`. Every push to `main` then deploys it.
    To deploy only when the page changes, set the build watch path to `mobile/*`.
 3. **Sign-in.** Open the Worker → **Access** → **Protect this Worker behind Access** → **All traffic**. Policy:
@@ -37,12 +37,13 @@ The PC app must have the version that reads phone time (after 1.1.9) for time lo
 
 ```
 mobile/public/   the page: plain HTML, CSS and JavaScript, no build step
-mobile/src/      the Worker: worker.js (what the page may ask) and notion.js (Notion's API)
+mobile/src/      the Worker: index.js (serves the page), worker.js (what the page may ask), notion.js (Notion's API)
 mobile/test/     tests with a stand-in for Notion
 ```
 
 - **Private.** Cloudflare Access checks the sign-in before the Worker runs, and the Worker refuses every data request
-  that didn't come through it. The Notion token stays in the Worker; the page never gets it.
+  that didn't come through it (`ctx.access`). Cloudflare doesn't pass that on to a Worker with "static assets", so
+  `index.js` serves the page's files itself; a new file in `public/` has to be added there. The Notion token stays in the Worker; the page never gets it.
 - **What it writes** carries `Device` = `phone` (`NotionSync.PhoneId` in the app). Time and sessions are one row per
   entry; notes go into the phone's own day page. An entry sent twice, after a lost connection, still makes one row.
 - **Undo** deletes the phone's own row, or marks a new project `Deleted`. It can't delete rows a PC made.
