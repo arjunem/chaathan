@@ -2,7 +2,7 @@
 {
   const $ = (id) => document.getElementById(id);
   const ICONS = {
-    check: 'M5 12.5l4.5 4.5L19 7.5', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7',
+    check: 'M5 12.5l4.5 4.5L19 7.5', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', down: 'M5 9l7 7 7-7', up: 'M5 15l7-7 7 7',
     refresh: 'M20 11a8 8 0 1 0-2.300 6M20 5v6h-6',
     theme: 'M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.6-2.2-.5-1.6.4-2.8 2-2.8H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10zM7.500 11.500h.01M10 7.500h.01M14.500 7.500h.01',
   };
@@ -74,7 +74,7 @@
 
   // ---- what is shown ----
   let data = null, notes = null, noteDays = 14, problem = '', noteProblem = '';
-  let course = null, showDone = {}, draft = '', loadedAt = 0, changes = 0, stale = true, latest = 0;
+  let course = null, showDone = {}, unfolded = {}, draft = '', loadedAt = 0, changes = 0, stale = true, latest = 0;
 
   async function load() {
     if (pending) return;
@@ -174,16 +174,17 @@
       return [
         head('Learning', total(data.courses)),
         ...withDone('learning', data.courses, (x) => {
-          const p = progress(x), next = p.next?.title || p.text;
+          const p = progress(x), next = p.next?.title || p.text, open = !!unfolded[x.page];
           return h('div', { class: 'card', color: x.color },
-            h('button', { type: 'button', class: 'open row', onclick: () => { course = x.page; draw('learning'); scrollTo(0, 0); }, 'data-key': 'c' + x.page },
+            h('button', { type: 'button', class: 'open row', 'aria-expanded': String(open), onclick: () => { unfolded[x.page] = !open; draw('learning'); }, 'data-key': 'c' + x.page },
               h('span', { class: 'mono' }, x.monogram || x.name.slice(0, 2).toUpperCase()),
-              h('span', { class: 'grow' }, h('span', { class: 'name' }, x.name), h('span', { class: 'sub' }, `${p.done} of ${p.total} lessons done` + (x.status === 'Active' ? '' : ' · ' + x.status))), icon('next', 20)),
+              h('span', { class: 'grow' }, h('span', { class: 'name' }, x.name), h('span', { class: 'sub' }, `${p.done} of ${p.total} lessons done` + (x.status === 'Active' ? '' : ' · ' + x.status))), icon(open ? 'up' : 'down', 20)),
             bar(p.total ? p.done / p.total : 0, { role: 'presentation' }),
-            h('div', { class: 'row' },
+            open && h('div', { class: 'row' },
               p.next && button('tick', icon('check', 20), () => setLesson(p.next), { 'aria-label': `Mark ${p.next.title} done`, 'data-key': 'n' + x.page }),
               h('span', { class: 'grow' }, next ? 'Next: ' + next : p.total ? 'All lessons done' : 'No lessons yet'),
-              button('btn add', [icon('plus'), 'Log'], () => openSession(x), { 'aria-label': 'Log a session for ' + x.name, 'data-key': 's' + x.page })));
+              button('btn add', [icon('plus'), 'Log'], () => openSession(x), { 'aria-label': 'Log a session for ' + x.name, 'data-key': 's' + x.page })),
+            open && x.lessons.length > 0 && button('btn', 'All lessons', () => { course = x.page; draw('learning'); scrollTo(0, 0); }, { 'aria-label': 'All lessons of ' + x.name, 'data-key': 'a' + x.page }));
         }),
         ...(data.courses.length ? [] : [empty('No courses yet. Add them on your PC or in Notion.')]),
       ];
