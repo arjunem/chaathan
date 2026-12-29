@@ -156,6 +156,53 @@ public sealed class ProjectsTests
     }
 
     [Fact]
+    public void A_project_can_have_its_own_daily_working_time()
+    {
+        var j = new Journal();
+        var s = new DashboardSettings();
+        var p = j.AddProject(At(Now), "Illumina")!;
+        var id = p.Id.ToString();
+        ProjectView View() => Build(j, s).Projects!.Projects.Single();
+        Assert.Equal((null, null, 0), (View().WorkStart, View().WorkEnd, View().HoursPerDay));
+
+        Assert.Equal(CommandEffect.Journal, Send(j, s, new { type = "project.save", id, workStart = "11:00", workEnd = "23:00" }).Effect);
+        Assert.Equal(("11:00", "23:00", 12), (View().WorkStart, View().WorkEnd, View().HoursPerDay));
+
+        // backwards, half given or not a time: nothing changes
+        Assert.Equal(CommandEffect.None, Send(j, s, new { type = "project.save", id, workStart = "18:00", workEnd = "09:00" }).Effect);
+        Assert.Equal(CommandEffect.None, Send(j, s, new { type = "project.save", id, workStart = "", workEnd = "18:00" }).Effect);
+        Assert.Equal(CommandEffect.None, Send(j, s, new { type = "project.save", id, workStart = "late", workEnd = "18:00" }).Effect);
+        Send(j, s, new { type = "project.save", id, name = "Renamed" }); // left out keeps them
+        Assert.Equal((new TimeOnly(11, 0), new TimeOnly(23, 0)), (p.WorkStart, p.WorkEnd));
+        Assert.Equal(p.WorkEnd, JsonRoundTrip(j).Projects.Single().WorkEnd);
+
+        Send(j, s, new { type = "project.save", id, workStart = "", workEnd = "" });
+        Assert.Equal((null, null), (p.WorkStart, p.WorkEnd));
+    }
+
+    [Fact]
+    public void Each_active_project_has_its_working_time_in_the_week()
+    {
+        var j = new Journal();
+        Project Add(string name, ProjectKind kind, string status, TimeOnly? from = null, TimeOnly? to = null)
+        {
+            var p = j.AddProject(At(Now), name, kind)!;
+            Assert.True(j.EditProject(At(Now), p.Id, new ProjectDetails(name, kind, p.Color, "", status, 0, null, from, to)));
+            return p;
+        }
+        Add("Late", ProjectKind.Work, "Active", new TimeOnly(11, 0), new TimeOnly(23, 0));
+        var usual = Add("Usual", ProjectKind.Work, "Active");
+        Add("Hobby", ProjectKind.Personal, "Active"); // no hours of its own: not in the working day
+        Add("Evening", ProjectKind.Personal, "Active", new TimeOnly(19, 30), new TimeOnly(21, 0));
+        Add("Resting", ProjectKind.Work, "Paused", new TimeOnly(6, 0), new TimeOnly(7, 0));
+
+        var lanes = Build(j, new DashboardSettings()).Projects!.Lanes;
+        Assert.Equal(["Usual", "Late", "Evening"], lanes.Select(l => l.Name));
+        Assert.Equal(new WorkLaneView(usual.Id.ToString(), "Usual", usual.Color, "09:00", "17:30", 9, 17.5), lanes[0]);
+        Assert.Equal(("19:30", 21.0), (lanes[2].Start, lanes[2].To));
+    }
+
+    [Fact]
     public void Custom_time_takes_a_range_or_a_duration_on_today_or_an_earlier_day()
     {
         var j = new Journal();

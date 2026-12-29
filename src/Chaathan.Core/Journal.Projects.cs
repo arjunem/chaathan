@@ -23,6 +23,9 @@ public sealed class Project : Stamped
     /// <summary>Hours a week you mean to give it; 0 for no target.</summary>
     public double WeeklyHours { get; set; }
     public DateOnly? Deadline { get; set; }
+    /// <summary>Its own daily working time, set together with <see cref="WorkEnd"/>; null follows the usual working hours.</summary>
+    public TimeOnly? WorkStart { get; set; }
+    public TimeOnly? WorkEnd { get; set; }
     /// <summary>The days its block is on the calendar.</summary>
     public List<DayOfWeek> Days { get; set; } = [];
     /// <summary>When its block starts; null keeps it off the calendar.</summary>
@@ -31,6 +34,10 @@ public sealed class Project : Stamped
     public int Minutes { get; set; } = 60;
     public DateOnly Added { get; set; }
     public bool Deleted { get; set; }
+
+    /// <summary>Hours in its own working day; 0 when it has none.</summary>
+    [JsonIgnore]
+    public double HoursPerDay => WorkStart is { } from && WorkEnd is { } to && to > from ? Math.Round((to - from).TotalHours, 2) : 0;
 
     [JsonIgnore]
     public bool IsActive => !Deleted && Status == "Active";
@@ -77,7 +84,7 @@ public sealed class WorkHours : Stamped
 
 /// <summary>What a new or edited project says.</summary>
 public sealed record ProjectDetails(string Name, ProjectKind Kind, string Color, string Description, string Status,
-    double WeeklyHours, DateOnly? Deadline);
+    double WeeklyHours, DateOnly? Deadline, TimeOnly? WorkStart = null, TimeOnly? WorkEnd = null);
 
 public sealed partial class Journal
 {
@@ -116,6 +123,8 @@ public sealed partial class Journal
     {
         var name = Clip(d.Name, MaxName);
         if (name.Length == 0 || LiveProject(id) is not { } p) return false;
+        // Both ends or neither, the end after the start.
+        if (d.WorkStart is null != d.WorkEnd is null || d.WorkEnd <= d.WorkStart) return false;
         p.Name = name;
         p.Kind = d.Kind;
         if (IsColor(d.Color)) p.Color = d.Color.ToUpperInvariant();
@@ -123,6 +132,7 @@ public sealed partial class Journal
         p.Status = Statuses.Contains(d.Status) ? d.Status : p.Status;
         p.WeeklyHours = Math.Round(Math.Clamp(d.WeeklyHours, 0, MaxWeeklyHours) * 2) / 2;
         p.Deadline = d.Deadline;
+        (p.WorkStart, p.WorkEnd) = (d.WorkStart, d.WorkEnd);
         p.Touch(c);
         return true;
     }
@@ -255,6 +265,7 @@ public sealed partial class Journal
         {
             (p.Name, p.Color, p.Description, p.Status) = (p.Name ?? "", IsColor(p.Color) ? p.Color : Project.Palette[0], p.Description ?? "", p.Status ?? "Active");
             p.Days ??= [];
+            if (p.HoursPerDay <= 0) (p.WorkStart, p.WorkEnd) = (null, null);
         }
         foreach (var w in Work) w.Note ??= "";
         Timer ??= new WorkTimer { Id = DefaultTimerId };

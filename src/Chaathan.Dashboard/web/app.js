@@ -517,8 +517,9 @@
       const wk = s.week;
       const blocks = wk.days.flatMap((d) => d.blocks);
       const work = wk.days.filter((d) => d.workFrom != null);
-      const h0 = clamp(Math.min(7, ...blocks.map((b) => Math.floor(b.start)), ...work.map((d) => Math.floor(d.workFrom))), 0, 23);
-      const h1 = clamp(Math.max(22, ...blocks.map((b) => Math.ceil(b.end)), ...work.map((d) => Math.ceil(d.workTo))), h0 + 1, 24);
+      const lanes = work.length && s.projects ? s.projects.lanes : [];
+      const h0 = clamp(Math.min(7, ...blocks.map((b) => Math.floor(b.start)), ...work.map((d) => Math.floor(d.workFrom)), ...lanes.map((l) => Math.floor(l.from))), 0, 23);
+      const h1 = clamp(Math.max(22, ...blocks.map((b) => Math.ceil(b.end)), ...work.map((d) => Math.ceil(d.workTo)), ...lanes.map((l) => Math.ceil(l.to))), h0 + 1, 24);
       const span = h1 - h0, pct = (h) => ((h - h0) / span) * 100;
       const hours = [];
       for (let h = h0; h < h1; h++) hours.push(`<span style="top:${pct(h)}%">${String(h).padStart(2, '0')}:00</span>`);
@@ -527,10 +528,13 @@
         setup: 'Set up Google Calendar to see meetings here.', signedOut: 'Sign in to Google to see meetings here.',
       }[s.meetings.state] || 'Reading this week’s meetings…';
       const opens = (b) => b.meetingId ? `data-act="join" data-id="${esc(b.meetingId)}" role="button" tabindex="0" title="Open ${esc(b.title)}"`
-        : b.refId && (b.kind === 'learning' || b.kind === 'project') ? `data-act="${b.kind === 'learning' ? 'course.open' : 'project.open'}" data-id="${esc(b.refId)}" role="button" tabindex="0" title="${b.kind === 'learning' ? 'Learning' : 'Project'}: ${esc(b.title)}"` : '';
+        : b.refId && (b.kind === 'learning' || b.kind === 'project') ? `data-act="${b.kind === 'learning' ? 'course.open' : 'project.open'}" data-id="${esc(b.refId)}" role="button" tabindex="0" title="${b.kind === 'learning' ? 'Learning' : 'Project'}: ${esc(b.title)}, ${esc(b.time)}"` : `title="${esc(b.title)}, ${esc(b.time)}"`;
+      // Behind the blocks: when each project is worked on, or the plain working hours without one.
+      const band = (d) => d.workFrom == null || d.workTo == null ? '' : lanes.length ? laneBands(lanes, h0, h1, true)
+        : `<div class="wk-work" style="top:${pct(d.workFrom)}%;height:${pct(d.workTo) - pct(d.workFrom)}%"><b>Working hours</b></div>`;
       const cols = wk.days.map((d) => `<div class="wk-col${d.isToday ? ' today' : ''}">${lines}
-          ${d.workFrom != null && d.workTo != null ? `<div class="wk-work" style="top:${pct(clamp(d.workFrom, h0, h1))}%;height:${pct(clamp(d.workTo, h0, h1)) - pct(clamp(d.workFrom, h0, h1))}%" title="Working hours"></div>` : ''}
-          ${d.blocks.map((b) => `<div class="blk ${b.kind}${b.end - b.start < 1.3 ? ' short' : ''}" style="top:${pct(b.start)}%;height:max(24px, ${pct(b.end) - pct(b.start)}%);left:${(b.column / b.columns) * 100}%;width:${100 / b.columns}%${b.color ? ';' + cvars(b) : ''}">
+          ${band(d)}
+          ${d.blocks.map((b) => `<div class="blk ${b.kind}${b.end - b.start < 1.3 ? ' short' : ''}${b.columns > 1 ? ' slim' : ''}" style="top:${pct(b.start)}%;height:max(24px, ${pct(b.end) - pct(b.start)}%);left:${(b.column / b.columns) * 100}%;width:${100 / b.columns}%${b.color ? ';' + cvars(b) : ''}">
             <div ${opens(b)}><b>${esc(b.title)}</b><small>${esc(b.time)}</small></div></div>`).join('')}
           ${d.isToday && wk.nowHour >= h0 && wk.nowHour <= h1 ? `<div class="now" style="top:${pct(wk.nowHour)}%"></div>` : ''}</div>`).join('');
       const nav = `<button class="btn small icon" data-act="week" data-v="-1" aria-label="Previous week">‹</button>
@@ -923,6 +927,26 @@
     all: 'Meetings, habits, learning sessions, project blocks and your working hours.',
   };
 
+  /** One day's working time per project, side by side in the project's colour, on a scale from h0 to h1. */
+  function laneBands(lanes, h0, h1, named) {
+    const pct = (h) => (h - h0) / (h1 - h0) * 100, wide = 100 / lanes.length;
+    return lanes.map((l, i) => `<div class="wk-work lane${lanes.length > 2 ? ' many' : ''}" style="${cvars(l)};top:${pct(l.from)}%;height:${pct(l.to) - pct(l.from)}%;left:${i * wide}%;width:${wide}%"
+        data-act="project.open" data-id="${esc(l.projectId)}" title="${esc(l.name)}: works ${esc(l.start)}–${esc(l.end)}">${named ? `<b>${esc(l.name)}</b>` : ''}</div>`).join('');
+  }
+
+  /** The working week, Monday to Sunday, with the projects' names and times under it. */
+  function miniWeek(pr) {
+    const lanes = pr.lanes;
+    if (!lanes.length) return '<div class="pj-mini"><div class="empty">Add a work project to see its hours here.</div></div>';
+    const h0 = Math.floor(Math.min(...lanes.map((l) => l.from))), h1 = Math.ceil(Math.max(...lanes.map((l) => l.to)));
+    const step = Math.max(1, Math.ceil((h1 - h0) / 5)), marks = [];
+    for (let h = h0; h <= h1; h += step) marks.push(`<span style="top:${(h - h0) / (h1 - h0) * 100}%">${String(h).padStart(2, '0')}:00</span>`);
+    const cols = DAYS_M.map((d, i) => `<div class="pj-mday${pr.week[i].isToday ? ' today' : ''}"><span>${DAY_LETTER[d]}</span>
+        <div>${pr.hours.days.includes(d) ? laneBands(lanes, h0, h1, false) : ''}</div></div>`).join('');
+    const key = lanes.map((l) => `<button class="pj-mkey" style="${cvars(l)}" data-act="project.open" data-id="${esc(l.projectId)}"><i class="kn-dot"></i>${esc(l.name)} <small>${esc(l.start)}–${esc(l.end)}</small></button>`).join('');
+    return `<div class="pj-mini"><div class="pj-mweek"><div class="pj-mhours">${marks.join('')}</div>${cols}</div><div class="pj-mkeys">${key}</div></div>`;
+  }
+
   /** The main calendar setting, as radio buttons. */
   function calShowsRadios(pr, compact) {
     const radios = pr.calendarChoices.map((v) => `<label class="pj-radio${pr.calendarShows === v ? ' on' : ''}">
@@ -961,6 +985,9 @@
 
   const deadlineText = (p) => p.deadline == null ? '' : p.daysLeft < 0 ? `<span class="warn">due ${esc(p.deadlineText)} · ${-p.daysLeft} d late</span>`
     : p.daysLeft === 0 ? '<span class="warn">due today</span>' : `due ${esc(p.deadlineText)} · ${p.daysLeft} d`;
+
+  // Learning shows on this tab in weeks with study time, until its switch says otherwise.
+  const showsLearning = (pr) => S.projLearning ?? pr.learningWeek > 0;
 
   Object.assign(W, {
     'proj-list'(s) {
@@ -1015,30 +1042,36 @@
           <div class="pj-num"><span class="lbl">Work</span><b>${hrs(pr.workToday)}<small>${target ? ` / ${hrs(target)}` : ''} h</small></b>
             ${target ? `<div class="kn-bar accent"><span style="width:${workPct}%"></span></div>` : ''}</div>
           <div class="pj-num"><span class="lbl">Personal</span><b>${hrs(pr.personalToday)}<small> h</small></b></div>
-          <button class="pj-num" data-act="tab" data-v="knowledge"><span class="lbl">Learning →</span><b>${hrs(pr.learningToday)}<small> h</small></b></button>
+          ${showsLearning(pr) ? `<button class="pj-num" data-act="tab" data-v="knowledge"><span class="lbl">Learning →</span><b>${hrs(pr.learningToday)}<small> h</small></b></button>` : ''}
         </div>
         ${day}</section>`;
     },
 
     'proj-week'(s, w) {
       const pr = s.projects;
-      const mx = Math.max(60, ...pr.week.map((d) => d.work + d.personal + d.learning), pr.hours.hoursPerDay * 60);
-      const cols = pr.week.map((d) => {
-        const seg = (v, cls) => v > 0 ? `<b class="${cls}" style="height:${v / mx * 100}%"></b>` : '';
-        const total = d.work + d.personal + d.learning;
-        return `<div class="pj-col${d.isToday ? ' today' : ''}${d.isFuture ? ' future' : ''}" title="${esc(d.day)}: work ${fmtMin(d.work)}, personal ${fmtMin(d.personal)}, learning ${fmtMin(d.learning)}">
-          <div class="pj-stack">${seg(d.learning, 'l')}${seg(d.personal, 'p')}${seg(d.work, 'w')}</div>
+      const learning = showsLearning(pr), studied = (d) => learning ? d.learning : 0;
+      const mx = Math.max(60, ...pr.week.map((d) => d.work + d.personal + studied(d)), pr.hours.hoursPerDay * 60);
+      // Each project in its own colour, work at the bottom, then personal, then learning.
+      const stacked = [...pr.projects.filter((p) => p.kind === 'personal'), ...pr.projects.filter((p) => p.kind !== 'personal')];
+      const cols = pr.week.map((d, i) => {
+        const seg = (v, attrs, css = '') => v > 0 ? `<b ${attrs} style="${css}height:${v / mx * 100}%"></b>` : '';
+        const spent = stacked.map((p) => ({ p, v: p.week[i].value })).filter((x) => x.v > 0);
+        const names = spent.map((x) => `\n${x.p.name}: ${fmtMin(x.v)}`).join('');
+        const total = d.work + d.personal + studied(d);
+        return `<div class="pj-col${d.isToday ? ' today' : ''}${d.isFuture ? ' future' : ''}" title="${esc(d.day)}: work ${fmtMin(d.work)}, personal ${fmtMin(d.personal)}${learning ? `, learning ${fmtMin(d.learning)}` : ''}${esc(names)}">
+          <div class="pj-stack">${seg(studied(d), 'class="l"')}${spent.map(({ p, v }) => seg(v, 'class="pj"', cvars(p) + ';')).join('')}</div>
           <small>${total ? hrs(total) : ''}</small><span>${esc(d.day.slice(0, 1))}</span></div>`;
       }).join('');
-      const targets = w.rows > 1 ? `<div class="pj-targets">${pr.projects.filter((p) => p.status === 'Active').map((p) => {
+      const sw = `<button class="kn-switch small pj-learn${learning ? ' on' : ''}" role="switch" aria-checked="${learning}" data-act="proj.learning" title="Study time from the Knowledge tab"><i></i>Learning</button>`;
+      const targets = w.rows > 1 ? `<div class="pj-targets">${pr.projects.filter((p) => p.status === 'Active' || p.weekMinutes > 0).map((p) => {
         const t = p.weeklyHours * 60;
         return `<button class="pj-target" style="${cvars(p)}" data-act="project.open" data-id="${esc(p.id)}"><span><i class="kn-dot"></i>${esc(p.name)}</span>
           <span class="kn-bar"><span style="width:${t ? clamp(p.weekMinutes / t * 100, 0, 100) : 0}%"></span></span><b>${hrs(p.weekMinutes)}${t ? ` / ${p.weeklyHours}` : ''} h</b></button>`;
       }).join('')}</div>` : '';
-      const total = (v, cls, label, of) => `<div class="pj-tot"><i class="${cls}"></i><span>${label}</span><b>${hrs(v)}${of ? `<small> / ${of}</small>` : ''} h</b></div>`;
-      return `<section class="card">${head('chart', 'Time this week')}
+      const total = (v, cls, label, of) => `<div class="pj-tot">${cls ? `<i class="${cls}"></i>` : '<i></i>'}<span>${label}</span><b>${hrs(v)}${of ? `<small> / ${of}</small>` : ''} h</b></div>`;
+      return `<section class="card">${head('chart', 'Time this week', sw)}
         <div class="pj-week"><div class="pj-cols">${cols}</div>
-          <div class="pj-tots">${total(pr.workWeek, 'w', 'Work', pr.hours.weekHours)}${total(pr.personalWeek, 'p', 'Personal')}${total(pr.learningWeek, 'l', 'Learning')}</div></div>
+          <div class="pj-tots">${total(pr.workWeek, '', 'Work', pr.hours.weekHours)}${total(pr.personalWeek, '', 'Personal')}${learning ? total(pr.learningWeek, 'l', 'Learning') : ''}</div></div>
         ${targets}</section>`;
     },
 
@@ -1049,12 +1082,13 @@
         return `<button class="kn-pill hb-pill${on ? ' on' : ''}" aria-pressed="${on}" data-act="workhours.day" data-v="${d}" aria-label="${DAY_NAME[d]}">${DAY_LETTER[d]}</button>`;
       }).join('');
       return `<section class="card pj-hours">${head('cal', 'Working hours and calendar', `${h.hoursPerDay} h a day · ${h.weekHours} h a week`)}
-        <div class="pj-hrow"><label>From <input class="field small" type="time" data-key="wh-start" data-change="workhours" value="${esc(h.start)}"></label>
+        <div class="pj-hbody"><div class="pj-hctl"><div class="pj-hrow"><label>From <input class="field small" type="time" data-key="wh-start" data-change="workhours" value="${esc(h.start)}"></label>
           <label>to <input class="field small" type="time" data-key="wh-end" data-change="workhours" value="${esc(h.end)}"></label></div>
         <div class="hb-days"><span class="muted">Working days</span>${pills}</div>
         <span class="lbl">The Week calendar shows</span>
         ${calShowsRadios(pr, false)}
-        <div class="muted">${esc(CAL_HINT[pr.calendarShows] || '')}</div></section>`;
+        <div class="muted">${esc(CAL_HINT[pr.calendarShows] || '')}</div></div>
+        ${miniWeek(pr)}</div></section>`;
     },
   });
 
@@ -1072,6 +1106,10 @@
       <label class="f"><span>Hours a week <em>0 for no target</em></span>${editBox('pf-hours', p.weeklyHours || '', 'type="number" min="0" max="100" step="0.5" data-enter="project.save"')}</label>
       <label class="f"><span>Deadline <em>optional</em></span>${editBox('pf-deadline', p.deadline || '', 'type="date"')}</label>
       <label class="f wide"><span>Description</span>${editBox('pf-desc', p.description, 'maxlength="500" data-enter="project.save"')}</label>
+      <div class="f wide" role="group" aria-label="Daily working time"><span>Daily working time <em>empty for the usual ${esc(S.snap.projects.hours.start)}–${esc(S.snap.projects.hours.end)}</em></span>
+        <div class="pj-ptime">${editBox('pf-from', p.workStart || '', 'type="time" aria-label="Works from"')}<span>to</span>${editBox('pf-to', p.workEnd || '', 'type="time" aria-label="Works to"')}
+          <button class="btn small" data-act="project.cleartime">Clear</button></div>
+        <div class="warn" id="pf-error" role="alert" hidden></div></div>
       <div class="f wide"><span>Colour</span><div class="kn-swatches">${swatches}</div></div>
       <div class="rd-formbtns"><button class="btn primary" data-act="project.save">Save</button><button class="btn" data-act="project.editoff">Cancel</button></div></div>`;
   }
@@ -1101,13 +1139,13 @@
       <section class="ds card kn-panel${entering ? ' enter' : ''}" style="${cvars(p)}" role="dialog" aria-modal="true" aria-label="${esc(p.name)}">
         <header class="ds-head"><div class="kn-cover small"><b>${esc(p.name.slice(0, 2))}</b></div>
           <div class="ds-title"><h2>${esc(p.name)}</h2>
-            <span>${esc(KIND[p.kind])} · ${esc(p.status)}${p.description ? ' · ' + esc(p.description) : ''}</span></div>
+            <span>${esc(KIND[p.kind])} · ${esc(p.status)}${p.description ? ' · ' + esc(p.description) : ''}${p.hoursPerDay ? ` · ${esc(p.workStart)}–${esc(p.workEnd)}` : ''}</span></div>
           ${p.status === 'Active' ? (p.running ? '<button class="btn primary" data-act="timer.stop">■ Stop timer</button>'
             : `<button class="btn primary" data-act="timer.start" data-id="${esc(p.id)}">▶ Start timer</button>`) : ''}
           <button class="btn small" data-act="project.edit">${S.projectEdit ? 'Close edit' : 'Edit'}</button>
           <button class="btn icon" data-act="project.close" aria-label="Close" title="Close (Esc)">×</button></header>
         ${S.projectEdit ? projectForm(p) : ''}
-        <div class="kn-stats4">${stat('Today', esc(fmtMin(p.minutesToday)))}
+        <div class="kn-stats4">${stat('Today', `${esc(fmtMin(p.minutesToday))}${p.hoursPerDay && s.projects.hours.workdayToday ? `<small> / ${p.hoursPerDay} h</small>` : ''}`)}
           ${stat('This week', `${hrs(p.weekMinutes)}<small>${target ? ` / ${p.weeklyHours}` : ''} h</small>`)}
           ${stat('Total', `${hrs(p.totalMinutes)}<small> h</small>`)}${stat('Deadline', p.deadline ? deadlineText(p) : '—')}</div>
         <div class="kn-chart"><span class="lbl">Log time <em>by hand, for time the timer didn’t catch</em></span>
@@ -1724,6 +1762,7 @@
       post('course.delete', { id: d.id }); render();
     },
     'proj.filter': (d) => { S.projFilter = d.v; render(); },
+    'proj.learning': () => { S.projLearning = !showsLearning(S.snap.projects); render(); },
     'project.open': (d) => { S.projectId = d.id; S.projectEdit = false; S.pfColor = null; S.confirm = null; render(); },
     'project.close': () => { if (S.custom === 'panel') S.custom = null; S.projectId = null; S.projectEdit = false; S.confirm = null; render(); },
     'project.edit': () => { S.projectEdit = !S.projectEdit; S.pfColor = null; S.focus = S.projectEdit ? 'pf-name' : null; render(); },
@@ -1735,10 +1774,22 @@
     'project.save': () => {
       const p = projectById(S.snap, S.projectId), name = val('pf-name').trim();
       if (!p || !name) return;
+      const workStart = val('pf-from'), workEnd = val('pf-to');
+      if (!workStart !== !workEnd || (workStart && workEnd <= workStart)) {
+        // Shown in place: a redraw would lose the status and kind picked in the form.
+        const box = $('pf-error');
+        box.textContent = !workStart !== !workEnd ? 'Give both a start and an end, or neither.' : 'The end has to be after the start (on the same day).';
+        box.hidden = false;
+        return;
+      }
       const kind = (document.querySelector('input[name="pf-kind"]:checked') || {}).value || p.kind;
       post('project.save', { id: p.id, name, kind, status: val('pf-status') || p.status, color: S.pfColor || p.color,
-        weeklyHours: Number(val('pf-hours')) || 0, deadline: val('pf-deadline'), description: val('pf-desc') });
+        weeklyHours: Number(val('pf-hours')) || 0, deadline: val('pf-deadline'), workStart, workEnd, description: val('pf-desc') });
       S.projectEdit = false; render();
+    },
+    'project.cleartime': () => {
+      ['pf-from', 'pf-to'].forEach((k) => { document.querySelector(`[data-key="${k}"]`).value = ''; });
+      $('pf-error').hidden = true;
     },
     'project.delete': (d) => {
       if (S.confirm !== 'project-' + d.id) { S.confirm = 'project-' + d.id; render(); return; }

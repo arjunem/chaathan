@@ -48,7 +48,7 @@ The app finds the databases on the page by title: **Chaathan Notes**, **Chaathan
 - **Time Log** has one row per project, day and PC, with the day's minutes and notes, linked to its project.
   It covers today and the 30 days before. It is a mirror: edits made there are not read back. When a
   project is deleted its rows stay as they were.
-- The running timer (its time is sent once it stops), the working hours and a note's link to its project
+- The running timer (its time is sent once it stops), the working hours, a project's own daily working time and a note's link to its project
   stay on the PC. Time logged on another PC is in Notion, but isn't added to this PC's totals.
 
 ## Learning (the Knowledge tab)

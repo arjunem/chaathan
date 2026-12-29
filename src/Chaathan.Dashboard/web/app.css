@@ -607,8 +607,10 @@ body[data-theme="glass"] .blk.meeting > div { background: rgba(255,255,255,.9); 
 .blk b { display: block; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .blk small { opacity: .75; font-size: 11px; }
 .blk.short > div { display: flex; align-items: center; gap: 6px; padding: 0 8px; }
-.blk.short b { display: inline; flex: 0 1 auto; min-width: 0; }
-.blk.short small { flex: none; white-space: nowrap; }
+.blk.short b { display: inline; flex: none; max-width: 100%; } /* the name first; the time gets what is left */
+.blk.short small { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.blk.slim > div { padding-left: 5px; padding-right: 4px; }
+.blk.slim.short small { display: none; } /* side by side there is no room for both: the time is in the tooltip */
 .now { position: absolute; left: -4px; right: 0; height: 2px; background: var(--accent); box-shadow: 0 0 8px var(--accent); z-index: 2; }
 .now::before { content: ""; position: absolute; left: 0; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 
@@ -974,8 +976,9 @@ button.pj-num { cursor: pointer; }
 .pj-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
 .pj-stack { flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; border-radius: 6px; background: var(--row); overflow: hidden; }
 .pj-stack b { display: block; width: 100%; min-height: 3px; }
-.pj-stack b.w, .pj-tot i.w { background: var(--pj-work); }
-.pj-stack b.p, .pj-tot i.p { background: var(--pj-personal); }
+.kn-switch.pj-learn { min-height: 28px; padding: 0; color: var(--faint); }
+.kn-switch.pj-learn.on i { background: var(--pj-learning); }
+.pj-stack b.pj { background: var(--c); }
 .pj-stack b.l, .pj-tot i.l { background: var(--pj-learning); }
 .pj-col small { font-size: 10px; color: var(--faint); min-height: 12px; }
 .pj-col span { font-size: 11px; color: var(--faint2); }
@@ -996,6 +999,8 @@ button.pj-num { cursor: pointer; }
 .pj-hours { gap: 12px; }
 .pj-hrow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--faint); }
 .pj-hrow label { display: inline-flex; align-items: center; gap: 8px; }
+.pj-ptime { display: flex; align-items: center; gap: 8px; }
+.pj-ptime .btn { flex: none; }
 .pj-radios { display: flex; flex-wrap: wrap; gap: 6px; }
 .pj-radio { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 10px; border-radius: 18px; cursor: pointer;
   border: 1px solid var(--field-border); background: var(--field); font: 600 12px var(--font); color: var(--faint); }
@@ -1016,6 +1021,35 @@ button.pj-num { cursor: pointer; }
 /* the week calendar: learning sessions, project blocks and the working day */
 .wk-work { position: absolute; left: 0; right: 0; border-radius: 4px; pointer-events: none;
   background: color-mix(in srgb, var(--pj-work) 14%, transparent); border-left: 3px solid color-mix(in srgb, var(--pj-work) 70%, transparent); }
+.wk-work b { display: block; padding: 3px 5px; font: 600 11px var(--font); color: var(--faint); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wk-work.lane { right: auto; pointer-events: auto; cursor: pointer; background: color-mix(in srgb, var(--c) 16%, transparent); border-left-color: var(--c); }
+.wk-work.lane:hover { background: color-mix(in srgb, var(--c) 28%, transparent); }
+.wk-work.lane b { color: color-mix(in srgb, var(--c) 65%, var(--ink)); }
+.wk-work.lane.many b { writing-mode: vertical-rl; max-height: 100%; padding: 5px 1px; }
+
+/* working hours: the settings, and the week they make */
+.pj-hbody, .pj-hctl { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pj-hbody { flex: 1; min-height: 0; }
+.pj-hctl .pj-radios { flex-wrap: wrap; }
+.pj-hctl .pj-radio { white-space: nowrap; }
+.pj-mini { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.pj-mweek { flex: 1; min-height: 90px; display: grid; grid-template-columns: 40px repeat(7, minmax(0, 1fr)); gap: 6px; padding-bottom: 6px; }
+.pj-mhours { position: relative; margin-top: 20px; }
+.pj-mhours span { position: absolute; right: 4px; font-size: 10px; color: var(--faint2); transform: translateY(-50%); }
+.pj-mday { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pj-mday > span { height: 16px; text-align: center; font-size: 11px; color: var(--faint2); }
+.pj-mday.today > span { color: var(--ink); font-weight: 700; }
+.pj-mday > div { flex: 1; position: relative; border-radius: 6px; background: var(--row); overflow: hidden; }
+.pj-mini .wk-work.lane { background: color-mix(in srgb, var(--c) 38%, transparent); }
+.pj-mini .wk-work.lane:hover { background: color-mix(in srgb, var(--c) 55%, transparent); }
+.pj-mkeys { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.pj-mkey { display: inline-flex; align-items: center; gap: 7px; min-height: 26px; padding: 0; border: none; background: none; color: var(--ink); font: 600 12px var(--font); cursor: pointer; }
+.pj-mkey small { font-weight: 400; font-size: 12px; color: var(--faint); }
+@container slot (min-width: 900px) {
+  .pj-hbody { flex-direction: row; gap: 28px; }
+  .pj-hctl { flex: none; max-width: 56%; }
+}
+@container slot (max-width: 899px) and (max-height: 440px) { .pj-mini { display: none; } }
 .blk.learning > div, .blk.project > div { border-color: var(--cs); color: var(--ink); cursor: pointer; border-left: 3px solid var(--c); }
 .blk.project > div { background: var(--ct); }
 .blk.learning > div { background: repeating-linear-gradient(135deg, var(--ct) 0 6px, transparent 6px 12px), var(--row); }

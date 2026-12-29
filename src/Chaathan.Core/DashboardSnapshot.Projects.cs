@@ -6,12 +6,15 @@ namespace Chaathan.Core;
 /// <param name="Days">Days its calendar block is on, as the page counts them: 0 = Sunday … 6 = Saturday.</param>
 /// <param name="Time">"HH:mm" when it has a block on the calendar.</param>
 /// <param name="WeekMinutes">This calendar week (Monday on), the running timer included.</param>
+/// <param name="WorkStart">"HH:mm" when it has its own daily working time, as has <paramref name="WorkEnd"/>.</param>
+/// <param name="HoursPerDay">Hours in its own working day, 0 when it has none.</param>
 /// <param name="DaysLeft">Days to the deadline, negative once it has passed.</param>
 public sealed record ProjectView(string Id, string Name, string Kind, string Color, string Description, string Status,
     double WeeklyHours, string? Deadline, string? DeadlineText, int? DaysLeft,
     IReadOnlyList<int> Days, string? Time, int Minutes, string Schedule,
     int MinutesToday, int WeekMinutes, int TotalMinutes, IReadOnlyList<DayValue> Week,
-    IReadOnlyList<NoteView> Notes, int OpenNotes, IReadOnlyList<WorkLogView> Recent, bool Running);
+    IReadOnlyList<NoteView> Notes, int OpenNotes, IReadOnlyList<WorkLogView> Recent, bool Running,
+    string? WorkStart, string? WorkEnd, double HoursPerDay);
 
 public sealed record WorkLogView(string Date, int Minutes, string Note, string? Start);
 
@@ -23,15 +26,20 @@ public sealed record TimerView(string ProjectId, string Started, int Minutes);
 public sealed record WorkHoursView(string Start, string End, IReadOnlyList<int> Days, double HoursPerDay, double WeekHours,
     bool WorkdayToday, int DayPercent, bool InHours);
 
+/// <summary>When a project is worked on, each working day: its own daily working time, or the usual hours.</summary>
+/// <param name="From">The start in hours from midnight, as is <paramref name="To"/>.</param>
+public sealed record WorkLaneView(string ProjectId, string Name, string Color, string Start, string End, double From, double To);
+
 /// <summary>One day's time, in minutes, by where it went.</summary>
 public sealed record TimeDayView(string Date, string Day, int Work, int Personal, int Learning, bool IsToday, bool IsFuture);
 
 /// <summary>The Projects tab: projects, the timer, the working day and where the week's time went.</summary>
+/// <param name="Lanes">The active projects with a working time, earliest first. A personal project needs its own.</param>
 /// <param name="CalendarShows">One of <paramref name="CalendarChoices"/>: what the Week calendar adds to meetings.</param>
 public sealed record ProjectsView(IReadOnlyList<ProjectView> Projects, TimerView? Timer, WorkHoursView Hours,
     int WorkToday, int PersonalToday, int LearningToday, IReadOnlyList<TimeDayView> Week,
     int WorkWeek, int PersonalWeek, int LearningWeek, string CalendarShows, IReadOnlyList<string> CalendarChoices,
-    IReadOnlyList<string> Palette);
+    IReadOnlyList<string> Palette, IReadOnlyList<WorkLaneView> Lanes);
 
 public sealed record DayProjectView(string Name, string Color, int Minutes);
 
@@ -74,7 +82,8 @@ public sealed partial record DashboardSnapshot
                 [.. p.Days.Select(d => (int)d)], p.Time?.ToString("HH:mm", inv), p.Minutes,
                 p.Time is null ? "Not on the calendar" : $"{Course.LabelFor(p.Days)} at {p.Time.Value.ToString("HH:mm", inv)}",
                 Spent(p.Id, today), week.Sum(d => (int)d.Value), total, week, notes, notes.Count(n => !n.Done), recent,
-                running?.ProjectId == p.Id);
+                running?.ProjectId == p.Id,
+                p.WorkStart?.ToString("HH:mm", inv), p.WorkEnd?.ToString("HH:mm", inv), p.HoursPerDay);
         }).ToList();
 
         var hours = j.WorkHours;
@@ -90,12 +99,18 @@ public sealed partial record DashboardSnapshot
         var days = weekDays.Select(d => new TimeDayView(d.ToString("yyyy-MM-dd", inv), d.ToString("ddd", inv),
             KindOn(d, ProjectKind.Work), KindOn(d, ProjectKind.Personal), j.StudyMinutes(d), d == today, d > today)).ToList();
 
+        var lanes = live.Where(p => p.IsActive && (p.HoursPerDay > 0 || p.Kind == ProjectKind.Work && hours.HoursPerDay > 0))
+            .Select(p => (Project: p, From: p.WorkStart ?? hours.Start, To: p.WorkEnd ?? hours.End))
+            .OrderBy(x => x.From).ThenBy(x => x.To)
+            .Select(x => new WorkLaneView(x.Project.Id.ToString(), x.Project.Name, x.Project.Color, x.From.ToString("HH:mm", inv),
+                x.To.ToString("HH:mm", inv), x.From.ToTimeSpan().TotalHours, x.To.ToTimeSpan().TotalHours)).ToList();
+
         return new ProjectsView(projects,
             running is null ? null : new TimerView(running.ProjectId!.Value.ToString(), running.StartedAt!.Value.ToLocalTime().ToString("HH:mm", inv), runningMinutes),
             hoursView, KindOn(today, ProjectKind.Work), KindOn(today, ProjectKind.Personal), j.StudyMinutes(today), days,
             days.Sum(d => d.Work), days.Sum(d => d.Personal), days.Sum(d => d.Learning),
             WidgetCatalog.CalendarChoices.Contains(calendarShows) ? calendarShows : WidgetCatalog.CalendarAll,
-            WidgetCatalog.CalendarChoices, Project.Palette);
+            WidgetCatalog.CalendarChoices, Project.Palette, lanes);
     }
 
     /// <summary>A day's time per project, for the day panel.</summary>

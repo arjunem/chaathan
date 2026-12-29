@@ -73,12 +73,14 @@ public sealed class ProjectSyncTests
         var pc = new Device(notion, "pc1");
         var p = pc.Journal.AddProject(pc.Now(), "Garden")!;
         p.Added = new DateOnly(2026, 1, 2);
+        (p.WorkStart, p.WorkEnd) = (new TimeOnly(11, 0), new TimeOnly(23, 0));
         await pc.SyncAsync();
 
         notion.Edit(Projects, _ => true, x => { x["Status"] = NotionProps.Select("Done"); x["Time"] = NotionProps.Rich("soon"); });
         await pc.SyncAsync();
         var got = Assert.Single(pc.Journal.LiveProjects);
         Assert.Equal(("Done", null, new DateOnly(2026, 1, 2)), (got.Status, got.Time, got.Added));
+        Assert.Equal((new TimeOnly(11, 0), new TimeOnly(23, 0)), (got.WorkStart, got.WorkEnd)); // kept: Notion doesn't have them
 
         pc.Journal.EditProject(new Change("pc1", new DateTime(2026, 12, 22, 12, 0, 0, DateTimeKind.Local)), p.Id,
             new ProjectDetails("Allotment", got.Kind, got.Color, "", "Active", 0, null));

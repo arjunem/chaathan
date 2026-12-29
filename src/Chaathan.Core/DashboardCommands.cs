@@ -250,8 +250,12 @@ public static class DashboardCommands
             else if (DateOnly.TryParseExact(text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) deadline = date;
             else return false;
         }
+        // Left out keeps its working time, empty clears it.
+        var (workStart, workEnd) = (p.WorkStart, p.WorkEnd);
+        if (Str(m, "workStart") is { } from && !TryTime(from, out workStart)) return false;
+        if (Str(m, "workEnd") is { } to && !TryTime(to, out workEnd)) return false;
         return j.EditProject(c, id, new ProjectDetails(Str(m, "name") ?? p.Name, Kind(m) ?? p.Kind, Str(m, "color") ?? p.Color,
-            Str(m, "description") ?? p.Description, Str(m, "status") ?? p.Status, Num(m, "weeklyHours") ?? p.WeeklyHours, deadline));
+            Str(m, "description") ?? p.Description, Str(m, "status") ?? p.Status, Num(m, "weeklyHours") ?? p.WeeklyHours, deadline, workStart, workEnd));
     }
 
     /// <summary>

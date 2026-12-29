@@ -158,7 +158,7 @@ The page sends these to C#:
 - **Life areas:** `area.set {index, score}` and `area.rename {index, name}`.
 - **Meetings and week:** `meeting.join {id}` and `week.show {offset}`, which reads that week's meetings.
 - **Projects:** `project.add {name, kind}` (`work` or `personal`), `project.save {id, name?, kind?, color?, status?,
-  weeklyHours?, deadline?, description?}` (an empty `deadline` clears it), `project.schedule {id, days?, time?, minutes?}`
+  weeklyHours?, deadline?, description?, workStart?, workEnd?}` (an empty `deadline` clears it, as do both times empty), `project.schedule {id, days?, time?, minutes?}`
   (`time: ""` takes the block off the calendar), `project.delete {id}` and `project.log {id, minutes, note?}`
   (−600 to 600; taking back only removes this PC's time today). `timer.start {id}` stops any running timer first;
   `timer.stop` logs whole minutes on the day it started. `note.add` takes an optional `projectId`, and
@@ -223,6 +223,9 @@ from the Knowledge tab.
 
 - A project is **Work** or **Personal**, has a colour, a status (Active, Paused, Done), an optional
   weekly-hours target, deadline and description. Click one to open its panel.
+- **Daily working time**, in a project's *Edit*, gives it its own hours (09:00–18:00, 11:00–23:00); the end is
+  after the start, on the same day. The panel shows them, and on working days today's time against them.
+  Empty follows the usual working hours. The day bar keeps to the usual hours.
 - **Time:** ▶ starts the timer (one at a time; starting another stops the first and logs it). The panel
   also logs time by hand (−15, +15, +30, +1h, or a note and Enter for 30 minutes). **+ Custom time**, on
   "Timer and today" and in the panel, logs any amount: a from–to range or hours and minutes, today or
@@ -231,8 +234,12 @@ from the Knowledge tab.
 - **Notes:** a note added in a project's panel belongs to it, and an existing note can be added there.
   Those notes also show on the Today tab's Notes card, with the project's name as a tag that opens it.
   Notion sync leaves the link alone.
+- **Learning** on this tab is the study time from the Knowledge tab. It shows in weeks that have some; the
+  *Learning* switch on "Time this week" shows or hides it, there and on "Timer and today", until the page is reloaded.
 - **Working hours** (09:00–17:30 on weekdays to start with) set the day bar on "Timer and today", the work
-  target and the shaded band on the Week calendar.
+  target and the shaded bands on the Week calendar: on working days, one per active project in its colour and
+  with its name, over its own daily working time or the usual hours (a personal project only with its own).
+  "Working hours and calendar" draws the same bands as a small week when it has the room. Click one to open the project.
 - **The Week calendar** is the main calendar. Its radio buttons (on the calendar itself, and on "Working
   hours and calendar") choose what it shows besides meetings and habits: **Meetings only**, **+ Learning**
   (each course's session, if its *Show in calendar* is on), **+ Projects** (each project's block, from

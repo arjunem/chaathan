@@ -367,7 +367,8 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
             foreach (var note in remote.Notes)
                 note.ProjectId ??= journal.Notes.FirstOrDefault(n => n.Id == note.Id)?.ProjectId;
             foreach (var p in remote.Projects)
-                if (journal.Projects.FirstOrDefault(x => x.Id == p.Id) is { } local) p.Added = local.Added;
+                if (journal.Projects.FirstOrDefault(x => x.Id == p.Id) is { } local)
+                    (p.Added, p.WorkStart, p.WorkEnd) = (local.Added, local.WorkStart, local.WorkEnd); // not in Notion
             journal.Merge(remote);
             // A project deleted in Notion lets go of its timer and notes, as one deleted here does.
             journal.ReleaseDeletedProjects(new Change(deviceId, DateTime.Now));
