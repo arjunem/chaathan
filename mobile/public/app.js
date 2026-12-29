@@ -1,0 +1,348 @@
+'use strict';
+{
+  const $ = (id) => document.getElementById(id);
+  const ICONS = {
+    check: 'M5 12.5l4.5 4.5L19 7.5', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7',
+    theme: 'M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.6-2.2-.5-1.6.4-2.8 2-2.8H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10zM7.500 11.500h.01M10 7.500h.01M14.500 7.500h.01',
+  };
+  const icon = (name, size = 18) => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    for (const [k, v] of Object.entries({ width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+    svg.append(document.createElementNS('http://www.w3.org/2000/svg', 'path'));
+    svg.firstChild.setAttribute('d', ICONS[name]);
+    return svg;
+  };
+  /** An element. Everything from Notion goes in as text, never as markup. */
+  const h = (tag, props, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (k === 'color') e.style.setProperty('--c', v);
+      else if (k === 'width') e.style.width = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (k === 'disabled' || k === 'hidden') e[k] = v;
+      else if (v != null) e.setAttribute(k, v);
+    }
+    e.append(...kids.flat().filter((x) => x != null && x !== false));
+    return e;
+  };
+  const button = (cls, label, onclick, props) => h('button', { type: 'button', class: cls, onclick, ...props }, label);
+
+  // ---- dates: the phone's own day ----
+  const iso = (d) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+  const day = (ago = 0) => { const d = new Date(); d.setDate(d.getDate() - ago); return iso(d); };
+  const thisWeek = (d) => { const n = new Date(); n.setDate(n.getDate() - ((n.getDay() + 6) % 7)); return d >= iso(n); };
+  const hm = (m) => { const a = Math.floor(m / 60), b = m % 60; return a && b ? `${a}h ${b}m` : a ? a + 'h' : b + 'm'; };
+  const newId = () => crypto.randomUUID();
+
+  // ---- the server ----
+  class SignIn extends Error {}
+  async function api(method, path, body) {
+    let res;
+    try {
+      res = await fetch('/api/' + path, {
+        method, redirect: 'manual', headers: { 'x-chaathan': '1', 'x-requested-with': 'XMLHttpRequest', ...(body ? { 'content-type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch { throw new Error("Can't reach the server. Check your connection."); }
+    if (res.type === 'opaqueredirect' || res.status === 401) throw new SignIn('Your sign-in ran out.');
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || 'Something went wrong (' + res.status + ').');
+    return json;
+  }
+  let pending = 0, queue = Promise.resolve();
+  /** Writes go one after another, in the order they were made. */
+  function write(...args) {
+    pending++;
+    status('Saving…');
+    const done = queue.then(() => api(...args));
+    queue = done.catch(() => {});
+    return done.then((r) => { if (--pending === 0) status('Saved to Notion', 'ok'); return r; },
+      (e) => { pending--; status(e instanceof SignIn ? 'Sign in again' : 'Not saved', 'bad'); throw e; });
+  }
+  function status(text, kind) {
+    $('status').className = 'status' + (kind === 'bad' ? ' bad' : '');
+    $('status').replaceChildren(...(kind === 'ok' ? [icon('check', 16)] : []), text);
+    $('status').dataset.action = text === 'Sign in again' ? 'signin' : 'refresh';
+  }
+
+  // ---- what is shown ----
+  let data = null, notes = null, noteDays = 14, problem = '', noteProblem = '';
+  let course = null, showDone = {}, draft = '', loadedAt = 0, changes = 0;
+
+  async function load() {
+    if (pending) return;
+    const before = changes;
+    status(data ? 'Refreshing…' : 'Loading…');
+    loadedAt = Date.now();
+    try {
+      const fresh = await api('GET', 'state?today=' + day());
+      if (changes !== before) return; // something was changed meanwhile: that is newer than this answer
+      [data, problem] = [fresh, ''];
+      draw('projects', 'learning');
+      const n = await api('GET', 'notes?today=' + day()).catch((e) => { if (e instanceof SignIn) throw e; noteProblem = e.message; });
+      if (n && changes === before) { [notes, noteDays, noteProblem] = [n.notes, n.days, '']; }
+      draw('notes');
+      if (!pending) status('Up to date', 'ok');
+    } catch (e) {
+      problem = e.message;
+      if (!pending) status(e instanceof SignIn ? 'Sign in again' : 'Not up to date', 'bad');
+      draw();
+    }
+  }
+
+  /** Makes a change here at once, sends it, and puts it back if Notion doesn't take it. */
+  async function change(apply, revert, send, message, undo) {
+    changes++;
+    apply(); draw();
+    toast(message, undo && (() => change(revert, apply, undo, 'Undone')));
+    try { await send(); } catch (e) { changes++; revert(); draw(); toast(e.message); }
+  }
+
+  let toastTimer = 0;
+  function toast(text, undo) {
+    clearTimeout(toastTimer);
+    $('toast').hidden = false;
+    $('toast').replaceChildren(h('span', null, text), ...(undo ? [button('', 'Undo', () => { $('toast').hidden = true; undo(); })] : []));
+    toastTimer = setTimeout(() => { $('toast').hidden = true; }, 8000);
+  }
+
+  function draw(...which) {
+    const at = document.activeElement?.dataset?.key;
+    for (const name of which.length ? which : ['projects', 'learning', 'notes']) $(name).replaceChildren(...views[name]());
+    if (at) document.querySelector(`[data-key="${CSS.escape(at)}"]`)?.focus({ preventScroll: true });
+  }
+
+  const head = (title, right) => h('div', { class: 'head' }, h('h2', null, title), right && h('span', null, right));
+  const empty = (text) => h('p', { class: 'empty' }, text);
+  const bar = (part, props) => h('div', { class: 'bar', ...props }, h('i', { width: Math.min(100, Math.round(part * 100)) + '%' }));
+  const ORDER = ['Active', 'Paused', 'Done'];
+  const total = (list) => hm(list.reduce((a, x) => a + x.minutes, 0)) + ' this week';
+  /** Active and paused ones, with the done ones behind a button. */
+  function withDone(key, list, card) {
+    const sorted = [...list].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
+    const done = sorted.filter((x) => x.status === 'Done');
+    return [...sorted.filter((x) => x.status !== 'Done').map(card),
+      ...(done.length ? [button('btn', (showDone[key] ? 'Hide done' : 'Show done') + ` (${done.length})`, () => { showDone[key] = !showDone[key]; draw(key); }, { 'data-key': 'done-' + key })] : []),
+      ...(showDone[key] ? done.map(card) : [])];
+  }
+
+  const counted = (c) => c.lessons.filter((l) => l.state !== 'Skipped');
+  const progress = (c) => {
+    const list = counted(c);
+    return c.lessons.length ? { done: list.filter((l) => l.state === 'Done').length, total: list.length, next: c.lessons.find((l) => l.state === 'To do') } : { done: c.done, total: c.total, text: c.next };
+  };
+  function setLesson(l) {
+    const was = l.state, now = was === 'Done' ? 'To do' : 'Done';
+    const send = (state) => () => write('PATCH', 'lesson/' + l.page, { state, date: state === 'Done' ? day() : undefined });
+    change(() => { l.state = now; }, () => { l.state = was; }, send(now), (now === 'Done' ? 'Done: ' : 'Not done: ') + l.title, send(was));
+  }
+
+  const views = {
+    projects() {
+      if (!data) return [head('Projects'), empty(problem || 'Loading…')];
+      if (!data.projects) return [head('Projects'), empty('Can’t find “Chaathan Projects” in Notion.')];
+      return [
+        head('Projects', total(data.projects)),
+        ...withDone('projects', data.projects, (p) => h('div', { class: 'card' + (p.status === 'Done' ? ' done-item' : ''), color: p.color },
+          h('div', { class: 'row' },
+            h('button', { type: 'button', class: 'open row grow', onclick: () => openTime(p), 'data-key': 'p' + p.page },
+              h('span', { class: 'pip' }), h('span', null, h('span', { class: 'name' }, p.name), h('span', { class: 'sub' }, p.kind + ' · ' + p.status))),
+            button('btn add', [icon('plus'), 'Time'], () => openTime(p), { 'aria-label': 'Add time to ' + p.name, 'data-key': 't' + p.page })),
+          h('div', { class: 'row' }, p.target > 0 && bar(p.minutes / 60 / p.target), h('span', { class: 'num' }, hm(p.minutes) + (p.target > 0 ? ` of ${p.target}h` : ' this week'))))),
+        ...(data.projects.length ? [] : [empty('No projects yet.')]),
+        button('btn', 'New project', openProject, { 'data-key': 'new' }),
+      ];
+    },
+    learning() {
+      if (!data) return [head('Learning'), empty(problem || 'Loading…')];
+      if (!data.courses) return [head('Learning'), empty('Can’t find “Chaathan Courses” in Notion.')];
+      const c = data.courses.find((x) => x.page === course);
+      if (c) return courseView(c);
+      return [
+        head('Learning', total(data.courses)),
+        ...withDone('learning', data.courses, (x) => {
+          const p = progress(x), next = p.next?.title || p.text;
+          return h('div', { class: 'card', color: x.color },
+            h('button', { type: 'button', class: 'open row', onclick: () => { course = x.page; draw('learning'); scrollTo(0, 0); }, 'data-key': 'c' + x.page },
+              h('span', { class: 'mono' }, x.monogram || x.name.slice(0, 2).toUpperCase()),
+              h('span', { class: 'grow' }, h('span', { class: 'name' }, x.name), h('span', { class: 'sub' }, `${p.done} of ${p.total} lessons done` + (x.status === 'Active' ? '' : ' · ' + x.status))), icon('next', 20)),
+            bar(p.total ? p.done / p.total : 0, { role: 'presentation' }),
+            h('div', { class: 'row' },
+              p.next && button('tick', icon('check', 20), () => setLesson(p.next), { 'aria-label': `Mark ${p.next.title} done`, 'data-key': 'n' + x.page }),
+              h('span', { class: 'grow' }, next ? 'Next: ' + next : p.total ? 'All lessons done' : 'No lessons yet'),
+              button('btn add', [icon('plus'), 'Log'], () => openSession(x), { 'aria-label': 'Log a session for ' + x.name, 'data-key': 's' + x.page })));
+        }),
+        ...(data.courses.length ? [] : [empty('No courses yet. Add them on your PC or in Notion.')]),
+      ];
+    },
+    notes() {
+      const input = h('input', { id: 'draft', 'aria-label': 'New note', placeholder: 'Write a note', maxlength: 500, autocomplete: 'off', enterkeyhint: 'done', 'data-key': 'draft', oninput: (e) => { draft = e.target.value; } });
+      input.value = draft;
+      return [
+        head('Notes'),
+        h('form', { onsubmit: addNote }, input, h('button', { class: 'btn go', disabled: !notes }, 'Add')),
+        notes?.length ? h('div', { class: 'card list notes' }, notes.map((n) => h('button', { type: 'button', class: 'item', 'aria-pressed': n.done, onclick: () => setNote(n), 'data-key': 'k' + (n.key || n.page) },
+          h('i', null, n.done && icon('check', 16)), h('span', null, n.text)))) : empty(noteProblem || problem || (notes ? 'No notes yet.' : 'Loading…')),
+        ...(notes ? [empty(`Notes from the last ${noteDays} days.`)] : []),
+      ];
+    },
+  };
+
+  function courseView(c) {
+    const p = progress(c), sections = [];
+    for (const l of c.lessons) {
+      const last = sections.at(-1);
+      if (last && last.name === l.section) last.list.push(l); else sections.push({ name: l.section, list: [l] });
+    }
+    return [
+      h('div', { class: 'row' }, button('btn add', [icon('back'), 'Learning'], () => { course = null; draw('learning'); }, { 'data-key': 'back' })),
+      head(c.title || c.name),
+      h('div', { class: 'row' }, h('span', { class: 'grow' }, `${p.done} of ${p.total} lessons done`), button('btn go', 'Log a session', () => openSession(c), { 'data-key': 'log' })),
+      ...sections.map((s) => h('div', { class: 'card list', color: c.color }, s.name && h('h3', null, s.name),
+        s.list.map((l) => h('button', { type: 'button', class: 'item', 'aria-pressed': l.state === 'Done', onclick: () => setLesson(l), 'data-key': 'l' + l.page },
+          h('i', null, l.state === 'Done' && icon('check', 16)), h('span', null, l.title + (l.state === 'Skipped' ? ' (skipped)' : '')))))),
+      ...(c.lessons.length ? [] : [empty('This course has no lesson list in Notion.')]),
+    ];
+  }
+
+  // ---- notes ----
+  function setNote(n) {
+    const was = n.done, send = (done) => async () => write('PATCH', 'note/' + n.page, { done });
+    if (!n.page) return toast('Still saving that note. Try again in a moment.');
+    change(() => { n.done = !was; }, () => { n.done = was; }, send(!was), was ? 'Note reopened' : 'Note done', send(was));
+  }
+  function addNote(e) {
+    e.preventDefault();
+    const text = draft.trim();
+    if (!text || !notes) return;
+    const n = { key: newId(), text, done: false, page: null };
+    draft = '';
+    change(() => { notes.unshift(n); }, () => { notes = notes.filter((x) => x !== n); if (!n.page) draft ||= text; },
+      () => { n.saved = write('POST', 'note', { text, date: day() }).then((r) => { n.page = r.page; }); return n.saved; }, 'Note added',
+      async () => { await n.saved; await write('DELETE', 'note/' + n.page); });
+  }
+
+  // ---- sheets ----
+  const sheet = $('sheet');
+  function openSheet(title, build, see) {
+    $('toast').hidden = true;
+    const body = h('div', { class: 'sheet' });
+    const redraw = () => {
+      const at = document.activeElement?.dataset?.key;
+      body.replaceChildren(h('div', { class: 'row' }, h('h2', { id: 'sheet-title' }, title), button('btn round', icon('close'), () => sheet.close(), { 'aria-label': 'Close', 'data-key': 'close' })), ...build(redraw).filter(Boolean));
+      if (at) body.querySelector(`[data-key="${CSS.escape(at)}"]`)?.focus({ preventScroll: true });
+    };
+    sheet.className = see ? 'see' : '';
+    sheet.setAttribute('aria-labelledby', 'sheet-title');
+    sheet.replaceChildren(body);
+    redraw();
+    sheet.showModal();
+  }
+  sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); });
+
+  const seg = (label, options, now, pick) => h('fieldset', { class: 'field' }, h('legend', null, label), h('div', { class: 'seg' },
+    options.map((o) => button('', String(o), () => pick(o), { 'aria-pressed': o === now, 'data-key': label + o }))));
+  const input = (label, form, key, max) => {
+    const e = h('input', { maxlength: max, autocomplete: 'off', 'data-key': key, oninput: (x) => { form[key] = x.target.value; } });
+    e.value = form[key];
+    return h('label', { class: 'field' }, h('span', null, label), e);
+  };
+  const minutesPicker = (form, redraw) => {
+    const set = (m) => { form.minutes = Math.max(5, Math.min(600, m)); redraw(); };
+    return [
+      h('div', { class: 'row count' }, button('btn', '−', () => set(form.minutes - 5), { 'aria-label': '5 minutes less', 'data-key': 'less' }),
+        h('p', { 'aria-live': 'polite' }, h('b', null, String(form.minutes)), 'minutes'), button('btn', '+', () => set(form.minutes + 5), { 'aria-label': '5 minutes more', 'data-key': 'more' })),
+      seg('Quick pick', [15, 30, 45, 60, 90], form.minutes, set),
+      seg('Day', ['Today', 'Yesterday'], form.day, (d) => { form.day = d; redraw(); }),
+    ];
+  };
+  /** Sends the sheet. It stays open, as filled in, until Notion has it; a second try can't log twice. */
+  const saver = (form, label, redraw, send) => [
+    form.error && h('p', { class: 'error', role: 'alert' }, form.error),
+    button('btn go save', form.busy ? 'Saving…' : label, async () => {
+      if (form.busy) return;
+      Object.assign(form, { busy: true, error: '' }); redraw();
+      changes++;
+      try { await send(); changes++; if (current === form) sheet.close(); draw(); } catch (e) { form.error = e.message; }
+      form.busy = false;
+      if (current === form && sheet.open) redraw();
+    }, { disabled: form.busy, 'data-key': 'save' }),
+  ];
+  let current = null;
+
+  /** Logs minutes on a project or course, with an undo. */
+  async function logMinutes(form, item, kind, body) {
+    const date = day(form.day === 'Yesterday' ? 1 : 0), minutes = form.minutes;
+    const add = (by) => { if (thisWeek(date)) item.minutes += by; };
+    const { page } = await write('POST', kind, { id: form.id, date, minutes, ...body });
+    add(minutes);
+    toast(`Logged ${minutes} min to ${item.name}`, () => {
+      changes++; add(-minutes); draw();
+      write('DELETE', `${kind}/${page}`).then(() => toast('Undone'), (e) => { changes++; add(minutes); draw(); toast(e.message); });
+    });
+  }
+
+  function openTime(p) {
+    const form = current = { id: newId(), minutes: 45, day: 'Today', note: '' };
+    openSheet(p.name, (redraw) => [
+      ...(data.canLogTime && p.status !== 'Done' ? [...minutesPicker(form, redraw), input('What did you do? (optional)', form, 'note', 500),
+        ...saver(form, `Save ${form.minutes} min`, redraw, () => logMinutes(form, p, 'time', { project: p.page, note: form.note }))]
+        : [empty(data.canLogTime ? 'This project is done. Make it active to log time.' : 'Can’t find “Chaathan Time Log” in Notion.')]),
+      seg('Project status (saves when tapped)', ORDER, p.status, (s) => {
+        if (s === p.status) return;
+        const was = p.status, send = (v) => () => write('PATCH', 'project/' + p.page, { status: v });
+        change(() => { p.status = s; }, () => { p.status = was; }, send(s), `${p.name}: ${s}`, send(was));
+        redraw();
+      }),
+    ]);
+  }
+
+  function openSession(c) {
+    const form = current = { id: newId(), minutes: 30, day: 'Today', takeaway: '', confidence: null };
+    openSheet(c.name, (redraw) => (data.canLogStudy ? [
+      ...minutesPicker(form, redraw),
+      seg('How sure do you feel? (1 to 5, optional)', [1, 2, 3, 4, 5], form.confidence, (v) => { form.confidence = form.confidence === v ? null : v; redraw(); }),
+      input('Key takeaway (optional)', form, 'takeaway', 500),
+      ...saver(form, `Save ${form.minutes} min`, redraw, () => logMinutes(form, c, 'session', { course: c.page, takeaway: form.takeaway, confidence: form.confidence })),
+    ] : [empty('Can’t find “Chaathan Learning Log” in Notion.')]));
+  }
+
+  function openProject() {
+    const form = current = { id: newId(), name: '', kind: 'Personal' };
+    openSheet('New project', (redraw) => [
+      input('Name', form, 'name', 60),
+      seg('Kind', ['Work', 'Personal'], form.kind, (k) => { form.kind = k; redraw(); }),
+      ...saver(form, 'Add project', redraw, async () => {
+        const name = form.name.trim();
+        if (!name) throw new Error('Give the project a name.');
+        const p = await write('POST', 'project', { id: form.id, name, kind: form.kind });
+        data.projects.push(p);
+        const without = () => { data.projects = data.projects.filter((x) => x !== p); };
+        toast('Added ' + p.name, () => {
+          changes++; without(); draw();
+          write('PATCH', 'project/' + p.page, { deleted: true }).then(() => toast('Undone'), (e) => { changes++; data.projects.push(p); draw(); toast(e.message); });
+        });
+      }),
+    ]);
+  }
+
+  const openThemes = () => openSheet('Theme', (redraw) => [h('div', { class: 'themes' }, THEMES.map((t) =>
+    button('', [h('div', { class: 'swatch', 'data-theme': t }, h('span')), t[0].toUpperCase() + t.slice(1)], () => { setTheme(t, true); redraw(); },
+      { 'aria-pressed': t === document.documentElement.dataset.theme, 'data-key': t })))], true);
+
+  // ---- start ----
+  function pickTab(tab) {
+    document.body.dataset.tab = tab;
+    course = null;
+    document.querySelector('nav').replaceChildren(...['projects', 'learning', 'notes'].map((t) =>
+      button('', t[0].toUpperCase() + t.slice(1), () => { pickTab(t); draw('learning'); scrollTo(0, 0); }, { 'aria-pressed': t === tab, 'data-key': 'tab-' + t })));
+  }
+  $('theme').append(icon('theme', 20));
+  $('theme').addEventListener('click', openThemes);
+  $('status').addEventListener('click', () => ($('status').dataset.action === 'signin' ? location.reload() : load()));
+  // Coming back to the page after a minute reads Notion again, unless something is being filled in.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !sheet.open && !draft && Date.now() - loadedAt > 60_000) load(); });
+  pickTab('projects');
+  draw();
+  load();
+}

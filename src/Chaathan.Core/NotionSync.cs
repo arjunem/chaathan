@@ -122,6 +122,9 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
     public const string ProjectsTitle = "Chaathan Projects";
     public const string TimeLogTitle = "Chaathan Time Log";
     public const int DailyDays = 30;
+    /// <summary>The Device the mobile page (mobile/) writes on what it makes. It logs project time as
+    /// rows of its own, which every PC reads; a PC's own rows are never read back.</summary>
+    public const string PhoneId = "phone";
     /// <summary>Day pages this recent are always read; older ones only when their edit time moved.</summary>
     public const int AlwaysReadDays = 3;
 
@@ -157,7 +160,8 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
     private string NameOf(string id) =>
         id == deviceId ? SystemName
         : _names.TryGetValue(id, out var name) ? name
-        : id == "notion" ? "Notion" : "";
+        : id == "notion" ? "Notion"
+        : id == PhoneId ? "Phone" : "";
 
     public async Task<SyncReport> SyncAsync(Journal journal, Marshal onJournal, Action saveJournal, DateOnly today,
         CancellationToken ct = default)
@@ -326,9 +330,19 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
         // ---- read Notion: this system's rows in the time log and the daily log ----
         var mineFilter = new JsonObject { ["property"] = "Device", ["rich_text"] = new JsonObject { ["equals"] = deviceId } };
         var workRows = new Dictionary<string, string>(); // Item ID → page id
+        var phoneWork = new Dictionary<Guid, WorkEntry>(); // time logged on the phone, by its row's id
         if (state.TimeLogId is { } timeLogId)
+        {
             foreach (var page in await api.QueryAsync(timeLogId, (JsonObject)mineFilter.DeepClone(), ct))
                 workRows.TryAdd(NotionProps.GetText(page.Properties, "Item ID"), page.Id);
+            if (state.ProjectsId is not null)
+            {
+                var projectOfPage = projectRows.ToDictionary(r => Bare(r.Value.Id), r => r.Key);
+                var phoneFilter = new JsonObject { ["property"] = "Device", ["rich_text"] = new JsonObject { ["equals"] = PhoneId } };
+                foreach (var page in await api.QueryAsync(timeLogId, phoneFilter, ct))
+                    if (ReadPhoneWork(page, projectOfPage) is { } entry) phoneWork[entry.Id] = entry;
+            }
+        }
         var dayRows = new Dictionary<DateOnly, string>();
         foreach (var page in await api.QueryAsync(state.DailyId, mineFilter, ct))
             if (NotionProps.GetDay(page.Properties, "Date") is { } day) dayRows.TryAdd(day, page.Id);
@@ -369,6 +383,20 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
             foreach (var p in remote.Projects)
                 if (journal.Projects.FirstOrDefault(x => x.Id == p.Id) is { } local)
                     (p.Added, p.WorkStart, p.WorkEnd) = (local.Added, local.WorkStart, local.WorkEnd); // not in Notion
+            // The phone's time is a copy of its rows: a row changed or deleted there changes here too.
+            if (state.TimeLogId is not null && state.ProjectsId is not null)
+            {
+                var had = journal.Work.Where(x => x.DeviceId == PhoneId).ToDictionary(x => x.Id);
+                var changed = phoneWork.Values.Count(x => !had.TryGetValue(x.Id, out var old)
+                    || (old.ProjectId, old.Date, old.Minutes, old.Note) != (x.ProjectId, x.Date, x.Minutes, x.Note));
+                var dropped = had.Keys.Count(id => !phoneWork.ContainsKey(id));
+                if (changed + dropped > 0)
+                {
+                    journal.Work.RemoveAll(x => x.DeviceId == PhoneId);
+                    journal.Work.AddRange(phoneWork.Values);
+                    pulled += changed + dropped;
+                }
+            }
             journal.Merge(remote);
             // A project deleted in Notion lets go of its timer and notes, as one deleted here does.
             journal.ReleaseDeletedProjects(new Change(deviceId, DateTime.Now));
@@ -871,6 +899,27 @@ public sealed class NotionSync(INotionApi api, NotionSyncState state, string dev
             UpdatedAt = page.LastEdited,
             DeviceId = NotionProps.GetText(p, "Device") is { Length: > 0 } device ? device : "notion",
         };
+    }
+
+    /// <summary>Time logged on the phone; null for a row without its project, day or minutes.</summary>
+    private static WorkEntry? ReadPhoneWork(NotionPage page, Dictionary<string, Guid> projectOfPage)
+    {
+        var p = page.Properties;
+        var minutes = Math.Clamp((int)Math.Round(NotionProps.GetNumber(p, "Minutes") ?? 0), 0, Journal.MaxWorkMinutes);
+        if (minutes == 0 || NotionProps.GetDay(p, "Date") is not { } day || !Guid.TryParse(page.Id, out var id)) return null;
+        foreach (var project in NotionProps.GetRelation(p, "Project"))
+            if (projectOfPage.TryGetValue(Bare(project), out var projectId))
+                return new WorkEntry
+                {
+                    Id = id,
+                    ProjectId = projectId,
+                    Date = day,
+                    Minutes = minutes,
+                    Note = Clip(NotionProps.GetText(p, "Notes").ReplaceLineEndings(" "), Journal.MaxText),
+                    UpdatedAt = page.LastEdited,
+                    DeviceId = PhoneId,
+                };
+        return null;
     }
 
     private static readonly string[] StatusNames = ["To do", "Done", "Skipped"];

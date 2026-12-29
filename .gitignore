@@ -10,6 +10,11 @@
 google-client.json
 client_secret*.json
 
+# The mobile page: packages, wrangler's cache and local secrets
+mobile/node_modules/
+mobile/.wrangler/
+.dev.vars*
+
 # User-specific files
 *.rsuser
 *.suo

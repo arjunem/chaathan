@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Chaathan.Tests;
 
-/// <summary>Projects (both ways) and the time log (sent only) with Notion.</summary>
+/// <summary>Projects (both ways) and the time log (sent, and the phone's read) with Notion.</summary>
 public sealed class ProjectSyncTests
 {
     private const string Projects = "ds-projects", TimeLog = "ds-time";
@@ -166,5 +166,75 @@ public sealed class ProjectSyncTests
         Assert.Equal(3, notion.Count(TimeLog)); // updated in place
         rows = await notion.QueryAsync(TimeLog, null, default);
         Assert.Equal(0, NotionProps.GetNumber(rows.Single(r => NotionProps.GetText(r.Properties, "Entry") == "2026-12-20 · Garden · PC-pc1").Properties, "Minutes"));
+    }
+
+    private static async Task<string> PhoneLogsAsync(FakeNotion notion, int minutes, string note = "On the train")
+    {
+        var project = Assert.Single(await notion.QueryAsync(Projects, null, default)).Id;
+        return (await notion.CreateAsync(TimeLog, new JsonObject
+        {
+            ["Entry"] = NotionProps.Title("2026-12-20 · Garden · Phone"),
+            ["Date"] = NotionProps.Date((DateOnly?)Today),
+            ["Minutes"] = NotionProps.Number(minutes),
+            ["Notes"] = NotionProps.Rich(note),
+            ["Project"] = NotionProps.Relation([project]),
+            ["Item ID"] = NotionProps.Rich(Guid.NewGuid().ToString()),
+            ["Device"] = NotionProps.Rich(NotionSync.PhoneId),
+        }, default)).Id;
+    }
+
+    [Fact]
+    public async Task Time_logged_on_the_phone_counts_once_on_every_pc()
+    {
+        var notion = WithProjects();
+        var (a, b) = (new Device(notion, "pc1"), new Device(notion, "pc2"));
+        var p = a.Journal.AddProject(a.Now(), "Garden")!;
+        a.Journal.LogWork(a.Now(), p.Id, 30);
+        await a.SyncAsync();
+        await PhoneLogsAsync(notion, 45);
+
+        Assert.Equal(new SyncReport(1, 0, 0), await a.SyncAsync());
+        Assert.Equal(75, a.Journal.WorkMinutes(Today, p.Id));
+        Assert.Equal("On the train", a.Journal.Work.Single(w => w.DeviceId == NotionSync.PhoneId).Note);
+        Assert.Equal(new SyncReport(0, 0, 0), await a.SyncAsync());
+        Assert.Equal(75, a.Journal.WorkMinutes(Today, p.Id));
+
+        await b.SyncAsync(); // the phone's time, but not the other PC's
+        Assert.Equal(45, b.Journal.WorkMinutes(Today, p.Id));
+        Assert.Equal(2, notion.Count(TimeLog)); // nobody sends the phone's time again
+    }
+
+    [Fact]
+    public async Task Phone_time_changed_or_undone_in_Notion_follows_here()
+    {
+        var notion = WithProjects();
+        var pc = new Device(notion, "pc1");
+        var p = pc.Journal.AddProject(pc.Now(), "Garden")!;
+        pc.Journal.LogWork(pc.Now(), p.Id, 30);
+        await pc.SyncAsync();
+        await PhoneLogsAsync(notion, 45);
+        await pc.SyncAsync();
+        static bool ByPhone(JsonObject x) => NotionProps.GetText(x, "Device") == NotionSync.PhoneId;
+
+        notion.Edit(TimeLog, ByPhone, x => x["Minutes"] = NotionProps.Number(20));
+        Assert.Equal(new SyncReport(1, 0, 0), await pc.SyncAsync());
+        Assert.Equal(50, pc.Journal.WorkMinutes(Today, p.Id));
+
+        notion.Remove(TimeLog, ByPhone);
+        Assert.Equal(new SyncReport(1, 0, 0), await pc.SyncAsync());
+        Assert.Equal(30, pc.Journal.WorkMinutes(Today, p.Id)); // its own time stays
+    }
+
+    [Fact]
+    public async Task Taking_time_back_here_never_touches_the_phones()
+    {
+        var notion = WithProjects();
+        var pc = new Device(notion, "pc1");
+        var p = pc.Journal.AddProject(pc.Now(), "Garden")!;
+        await pc.SyncAsync();
+        await PhoneLogsAsync(notion, 45);
+        await pc.SyncAsync();
+
+        Assert.Equal(45, pc.Journal.LogWork(pc.Now(), p.Id, -30));
     }
 }

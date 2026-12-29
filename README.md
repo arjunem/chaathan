@@ -62,6 +62,8 @@ and rearrange. Open it from the side tab, the tray, **Ctrl+Alt+D**, or by voice.
 - **Notion sync**: notes, books, courses and projects sync both ways with a Chaathan page in
   Notion; the daily log and project time log are pushed, and learning sessions from your AI chats
   are read. See [Notion sync](docs/Notion.md).
+- **On your phone:** a small web page to log project time, tick lessons and add notes away from the PC, through
+  Notion. See [Chaathan on the go](docs/Mobile.md).
 - **Learning chats**: in a chat in Claude or ChatGPT, say **"Chaathan, save the plan"** to put a
   syllabus in Notion and **"Chaathan, log it"** after each session. See
   [the prompts](docs/Learning-Log-Prompt.md).
