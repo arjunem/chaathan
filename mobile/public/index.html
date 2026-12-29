@@ -17,8 +17,13 @@
 <header>
   <h1><span class="dot"></span>Chaathan</h1>
   <button type="button" id="status" class="status" aria-live="polite">Loading…</button>
+  <button type="button" id="refresh" class="btn round" aria-label="Refresh"></button>
   <button type="button" id="theme" class="btn round" aria-label="Choose a theme"></button>
 </header>
+<div id="signin" class="signin" role="alert" hidden>
+  <p>Your Cloudflare sign-in has run out. Sign in to see and save changes.</p>
+  <button type="button" class="btn go">Sign in</button>
+</div>
 <main>
   <section id="projects" aria-label="Projects"></section>
   <section id="learning" aria-label="Learning"></section>

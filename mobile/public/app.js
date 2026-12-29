@@ -3,6 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const ICONS = {
     check: 'M5 12.5l4.5 4.5L19 7.5', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7',
+    refresh: 'M20 11a8 8 0 1 0-2.300 6M20 5v6h-6',
     theme: 'M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.6-2.2-.5-1.6.4-2.8 2-2.8H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10zM7.500 11.500h.01M10 7.500h.01M14.500 7.500h.01',
   };
   const icon = (name, size = 18) => {
@@ -35,12 +36,14 @@
   const newId = () => crypto.randomUUID();
 
   // ---- the server ----
+  const TIMEOUT = 25_000;
   class SignIn extends Error {}
   async function api(method, path, body) {
     let res;
     try {
       res = await fetch('/api/' + path, {
-        method, redirect: 'manual', headers: { 'x-chaathan': '1', 'x-requested-with': 'XMLHttpRequest', ...(body ? { 'content-type': 'application/json' } : {}) },
+        // A phone can put the app to sleep in the middle of a call: give up on it and let it be tried again.
+        signal: AbortSignal.timeout(TIMEOUT), method, redirect: 'manual', headers: { 'x-chaathan': '1', 'x-requested-with': 'XMLHttpRequest', ...(body ? { 'content-type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
       });
     } catch { throw new Error("Can't reach the server. Check your connection."); }
@@ -57,35 +60,45 @@
     const done = queue.then(() => api(...args));
     queue = done.catch(() => {});
     return done.then((r) => { if (--pending === 0) status('Saved to Notion', 'ok'); return r; },
-      (e) => { pending--; status(e instanceof SignIn ? 'Sign in again' : 'Not saved', 'bad'); throw e; });
+      (e) => { pending--; if (e instanceof SignIn) signedOut(); else status('Not saved', 'bad'); throw e; });
   }
   function status(text, kind) {
     $('status').className = 'status' + (kind === 'bad' ? ' bad' : '');
     $('status').replaceChildren(...(kind === 'ok' ? [icon('check', 16)] : []), text);
-    $('status').dataset.action = text === 'Sign in again' ? 'signin' : 'refresh';
+  }
+  /** The sign-in ran out: say so where it can't be missed. An installed app has no address bar to reload from. */
+  function signedOut() {
+    status('Signed out', 'bad');
+    $('signin').hidden = false;
   }
 
   // ---- what is shown ----
   let data = null, notes = null, noteDays = 14, problem = '', noteProblem = '';
-  let course = null, showDone = {}, draft = '', loadedAt = 0, changes = 0;
+  let course = null, showDone = {}, draft = '', loadedAt = 0, changes = 0, stale = true, latest = 0;
 
   async function load() {
     if (pending) return;
-    const before = changes;
+    const before = changes, mine = ++latest; // of two loads at once, the later one counts
+    stale = true;
     status(data ? 'Refreshing…' : 'Loading…');
     loadedAt = Date.now();
     try {
       const fresh = await api('GET', 'state?today=' + day());
+      if (mine !== latest) return;
+      $('signin').hidden = true;
       if (changes !== before) return; // something was changed meanwhile: that is newer than this answer
       [data, problem] = [fresh, ''];
       draw('projects', 'learning');
       const n = await api('GET', 'notes?today=' + day()).catch((e) => { if (e instanceof SignIn) throw e; noteProblem = e.message; });
+      if (mine !== latest) return;
+      stale = false;
       if (n && changes === before) { [notes, noteDays, noteProblem] = [n.notes, n.days, '']; }
       draw('notes');
       if (!pending) status('Up to date', 'ok');
     } catch (e) {
+      if (mine !== latest) return;
       problem = e.message;
-      if (!pending) status(e instanceof SignIn ? 'Sign in again' : 'Not up to date', 'bad');
+      if (e instanceof SignIn) signedOut(); else if (!pending) status('Not up to date', 'bad');
       draw();
     }
   }
@@ -339,9 +352,20 @@
   }
   $('theme').append(icon('theme', 20));
   $('theme').addEventListener('click', openThemes);
-  $('status').addEventListener('click', () => ($('status').dataset.action === 'signin' ? location.reload() : load()));
-  // Coming back to the page after a minute reads Notion again, unless something is being filled in.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !sheet.open && !draft && Date.now() - loadedAt > 60_000) load(); });
+  $('refresh').append(icon('refresh', 20));
+  $('refresh').addEventListener('click', load);
+  $('status').addEventListener('click', load);
+  // Opening the address itself, and not a call from the page, is what brings up Cloudflare's sign-in.
+  $('signin').querySelector('button').addEventListener('click', () => location.assign('/?signin=' + Date.now()));
+  if (location.search) history.replaceState(null, '', '/');
+  // Coming back to the app reads Notion again: at once if the last try failed, else after 15 seconds away.
+  // Not while something is being typed or filled in.
+  const wake = () => {
+    if (document.hidden || sheet.open || document.activeElement?.id === 'draft') return;
+    if (Date.now() - loadedAt > (stale ? 2_000 : 15_000)) load();
+  };
+  document.addEventListener('visibilitychange', wake);
+  for (const event of ['pageshow', 'focus', 'online']) addEventListener(event, wake);
   pickTab('projects');
   draw();
   load();

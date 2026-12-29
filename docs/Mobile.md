@@ -33,6 +33,10 @@ sign-in) 50 users. Cloudflare may ask for payment details when you first turn on
 
 The PC app must have the version that reads phone time (after 1.1.9) for time logged on the phone to count there.
 
+**In the installed app:** it reads Notion again when you come back to it after 15 seconds or more, and on the refresh
+button. When the Cloudflare sign-in runs out it says so, with a **Sign in** button. An iPhone keeps the installed app's
+sign-in apart from the browser's, so sign in once inside the app too.
+
 ## How it works
 
 ```

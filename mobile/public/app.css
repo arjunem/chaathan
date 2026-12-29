@@ -16,6 +16,11 @@ h1 { flex: 1; font-size: 17px; font-weight: 700; display: flex; align-items: cen
 .status svg { color: var(--good); }
 .status.bad { color: var(--bad); font-weight: 600; }
 
+.signin { max-width: 1208px; margin: 4px 16px 8px; padding: 12px 14px; border-radius: 18px; background: var(--sheet); border: 2px solid var(--accent); display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 600; }
+.signin p { flex: 1; }
+@media (min-width: 1240px) { .signin { margin-inline: auto; } }
+@media (max-width: 379px) { h1 { font-size: 0; gap: 0; } }
+
 main { max-width: 1240px; margin: 0 auto; padding: 8px 16px; }
 section { display: none; flex-direction: column; gap: 12px; }
 [data-tab="projects"] #projects, [data-tab="learning"] #learning, [data-tab="notes"] #notes { display: flex; }

@@ -5,6 +5,8 @@
   // The page needs sign-in at its one address; no preview addresses.
   "workers_dev": true,
   "preview_urls": false,
+  // A deploy leaves variables set in the Cloudflare dashboard alone.
+  "keep_vars": true,
   // The page's files go into the Worker as they are. Don't use "assets": see src/index.js.
   "rules": [
     { "type": "Text", "globs": ["**/public/*.html", "**/public/*.css", "**/public/*.js", "**/public/*.webmanifest"], "fallthrough": false },
