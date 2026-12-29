@@ -8,6 +8,9 @@ writes the same Notion databases the PC app syncs with ([Notion.md](Notion.md)),
 - **Notes**: add and tick notes. It shows the notes of the last 14 days (at most 15 day pages).
 - **Theme**: the dashboard's 12 themes, remembered on each device.
 
+The full screen button (Android, computers) hides the phone's own bar; a reopened app returns to it on the first tap.
+iPhones don't let a page do that, so there the installed app goes on behind the clock instead.
+
 Most changes can be undone for 8 seconds. The PC picks changes up within 5 minutes while Chaathan runs, or on **Sync now**.
 Hours and minutes are this week's (from Monday), added up from Notion, so a timer still running on the PC isn't in them.
 Water, sleep, habits and reading are not on the page: the PC only sends those to Notion.

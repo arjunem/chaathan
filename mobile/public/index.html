@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1A1636">
+<!-- Installed on an iPhone, the page goes on behind the clock. -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Chaathan</title>
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="icon" href="/icon-180.png">
@@ -18,6 +22,7 @@
   <h1><span class="dot"></span>Chaathan</h1>
   <button type="button" id="status" class="status" aria-live="polite">Loading…</button>
   <button type="button" id="refresh" class="btn round" aria-label="Refresh"></button>
+  <button type="button" id="full" class="btn round" aria-label="Full screen" aria-pressed="false" hidden></button>
   <button type="button" id="theme" class="btn round" aria-label="Choose a theme"></button>
 </header>
 <div id="signin" class="signin" role="alert" hidden>

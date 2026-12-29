@@ -3,6 +3,9 @@ html { height: 100%; -webkit-text-size-adjust: 100%; }
 body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font: 16px/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(110px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
 .wall { position: fixed; inset: 0; z-index: -1; background: var(--wall), var(--bg); }
+/* Behind the phone's clock, whose text is always white on an iPhone. No height where the page starts below it. */
+body::before { content: ""; position: fixed; z-index: 1; inset: 0 0 auto; height: env(safe-area-inset-top); background: rgba(0, 0, 0, .25); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+:is([data-theme="paper"], [data-theme="sakura"], [data-theme="matcha"]) body::before { background: rgba(0, 0, 0, .68); }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -34,6 +37,7 @@ h2 { font-size: 30px; line-height: 1.1; letter-spacing: -.01em; overflow-wrap: a
 .btn.round { width: 44px; padding: 0; }
 .btn.add { padding: 0 14px 0 10px; }
 .btn:disabled { opacity: .6; cursor: default; }
+@media (max-width: 459px) { header:has(#full:not([hidden])) h1 { font-size: 0; gap: 0; } }
 header .btn { background: var(--card); border-color: var(--line); }
 
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }

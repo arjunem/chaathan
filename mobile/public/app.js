@@ -3,6 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const ICONS = {
     check: 'M5 12.5l4.5 4.5L19 7.5', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', down: 'M5 9l7 7 7-7', up: 'M5 15l7-7 7 7',
+    full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', unfull: 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5',
     refresh: 'M20 11a8 8 0 1 0-2.300 6M20 5v6h-6',
     theme: 'M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.6-2.2-.5-1.6.4-2.8 2-2.8H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10zM7.500 11.500h.01M10 7.500h.01M14.500 7.500h.01',
   };
@@ -380,6 +381,30 @@
   }
   $('theme').append(icon('theme', 20));
   $('theme').addEventListener('click', openThemes);
+  // Full screen hides the phone's own bar. An iPhone has no such thing for a page, and on an iPad scrolling down ends it.
+  if (document.fullscreenEnabled && !('standalone' in navigator)) {
+    const root = document.documentElement, remember = (on) => { try { localStorage.setItem('full', on ? '1' : ''); } catch { /* private window */ } };
+    const enter = () => root.requestFullscreen({ navigationUI: 'hide' });
+    const show = () => {
+      const on = !!document.fullscreenElement;
+      $('full').replaceChildren(icon(on ? 'unfull' : 'full', 20));
+      $('full').setAttribute('aria-pressed', on);
+      // What goes full screen last lies on top: put an open sheet back above the page.
+      if (on && sheet.open) { const at = document.activeElement; sheet.close(); sheet.showModal(); at?.focus({ preventScroll: true }); }
+    };
+    $('full').hidden = false;
+    show();
+    document.addEventListener('fullscreenchange', show);
+    $('full').addEventListener('click', () => {
+      const on = !document.fullscreenElement;
+      remember(on);
+      (on ? enter() : document.exitFullscreen()).catch(() => toast('This phone did not allow full screen.'));
+    });
+    // Phones only allow it after a tap, so a reopened app goes back to it on the first one.
+    let was = '';
+    try { was = localStorage.getItem('full'); } catch { /* no storage */ }
+    if (was) document.addEventListener('click', (e) => { if (!$('full').contains(e.target) && !document.fullscreenElement) enter().catch(() => {}); }, { once: true, capture: true });
+  }
   $('refresh').append(icon('refresh', 20));
   $('refresh').addEventListener('click', load);
   $('status').addEventListener('click', load);
